@@ -24,10 +24,10 @@ enum class Upgrade(
 
     /** Texto del efecto actual, para la tienda. */
     fun effect(level: Int): String = when (this) {
-        GRAVEDAD -> "+" + (level * 9) + "% de alcance"
-        VELOCIDAD -> "+" + (level * 7) + "% de velocidad"
-        ESCUDO -> (6 + level * 2) + " s  ·  " + (14 - level * 2) + " de energia"
-        NUCLEO -> "masa inicial x" + String.format("%.1f", 1f + level * 0.55f)
-        RENACER -> if (level == 0) "sin renacimientos" else level.toString() + " por partida"
+        GRAVEDAD -> "+${level * 9}% de alcance"
+        VELOCIDAD -> "+${level * 7}% de velocidad"
+        ESCUDO -> "${6 + level * 2} s  ·  cuesta ${14 - level * 2} de energia"
+        NUCLEO -> "+${level * 55}% de masa inicial"
+        RENACER -> if (level == 0) "sin renacimientos" else "$level por partida"
     }
 }
