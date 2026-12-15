@@ -31,6 +31,14 @@ class PlanetSkin(rnd: Random) {
     var ringTilt = 0f; private set
     var hueShift = 0f; private set
 
+    /** Silueta irregular de la etapa asteroide: nunca dos planetas iguales. */
+    var silhouette = FloatArray(0); private set
+
+    /** Cordilleras: angulo, distancia al centro y tamano, en coordenadas normalizadas. */
+    var ridgeA = FloatArray(0); private set
+    var ridgeD = FloatArray(0); private set
+    var ridgeS = FloatArray(0); private set
+
     init { regenerate(rnd) }
 
     fun regenerate(rnd: Random) {
@@ -71,6 +79,16 @@ class PlanetSkin(rnd: Random) {
             moonPhase[i] = rnd.nextFloat() * 6.2832f
             moonSize[i] = 0.1f + rnd.nextFloat() * 0.1f
             moonSpeed[i] = (0.4f + rnd.nextFloat() * 0.5f) * (if (rnd.nextBoolean()) 1f else -1f)
+        }
+
+        silhouette = FloatArray(14) { 0.80f + rnd.nextFloat() * 0.30f }
+
+        val ridges = 5 + rnd.nextInt(5)
+        ridgeA = FloatArray(ridges); ridgeD = FloatArray(ridges); ridgeS = FloatArray(ridges)
+        for (i in 0 until ridges) {
+            ridgeA[i] = rnd.nextFloat() * 6.2832f
+            ridgeD[i] = rnd.nextFloat() * 0.62f
+            ridgeS[i] = 0.10f + rnd.nextFloat() * 0.13f
         }
 
         ringTilt = -0.45f + rnd.nextFloat() * 0.3f

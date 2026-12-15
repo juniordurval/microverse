@@ -11,7 +11,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Phase { MENU, SHOP, RECORDS, PLAYING, DEAD }
+enum class Phase { MENU, SHOP, RECORDS, SKINS, TUTORIAL, PAUSED, PLAYING, DEAD }
 
 class Particle {
     @JvmField var x = 0f
@@ -36,6 +36,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         const val MASS_BASE = 2f
         const val LEVEL_FACTOR = 1.16f
         const val MAX_ENTITIES = 160
+        /** Segundos sin comer antes de que el universo empiece a desgastarte. */
+        const val HUNGER_GRACE = 4f
         const val MAX_PARTICLES = 320
     }
 
@@ -100,6 +102,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
     val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
 
+    // --- Hambre y escasez de comida ---
+    private var hungerTimer = 0f
+    var scarcity = 0f; private set
+    val starving: Boolean get() = hungerTimer > HUNGER_GRACE
+
     // --- Muerte ---
     var deathCause: String = ""; private set
     private var lastDamageAt = -99f
@@ -134,8 +141,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     val planetRadius: Float
         get() = 16f * mass.pow(1f / 3f)
 
+    /**
+     * El campo crece con la masa, con las mejoras y, sobre todo, cuando no hay
+     * comida cerca: asi el planeta nunca se queda sin nada que atraer.
+     */
     val gravityRadius: Float
-        get() = planetRadius * (1.75f + min(level, 60) * 0.03f) * gravBonus
+        get() = planetRadius * (1.75f + min(level, 60) * 0.03f) *
+                gravBonus * (1f + scarcity * 0.5f) * (1f + runTime / 600f).coerceAtMost(1.25f)
 
     fun levelFor(m: Float): Int {
         if (m <= MASS_BASE) return 1
@@ -162,7 +174,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     private fun massForLevel(l: Int): Float = MASS_BASE * LEVEL_FACTOR.pow(l - 1)
 
-    private val maxSpeed: Float get() = (170f + planetRadius * 4.4f) * speedBonus
+    /** La partida se acelera poco a poco: mas masa y mas tiempo, mas velocidad. */
+    private val timeBoost: Float get() = (1f + runTime / 300f * 0.30f).coerceAtMost(1.35f)
+
+    private val maxSpeed: Float get() = (170f + planetRadius * 4.4f) * speedBonus * timeBoost
 
     fun resize(w: Float, h: Float) {
         width = w
@@ -186,6 +201,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         rnd = Random(System.nanoTime())
         skin.regenerate(rnd)
         eventTimer = 18f
+        hungerTimer = 0f
+        scarcity = 0f
+        prefs.clearSavedRun()
         combo = 0; bestCombo = 0; comboTimer = 0f
         deathCause = ""; lastDamageAt = -99f; lastHitKind = null
         camX = 0f; camY = 0f
@@ -199,12 +217,92 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         prepareMenu()
     }
 
+    /** Guarda el estado para poder continuar la partida mas tarde. */
+    fun saveRun() {
+        if (phase != Phase.PLAYING && phase != Phase.PAUSED) return
+        prefs.saveRun(mass, peakMass, score, runTime, water, energy, life, crystal, bestCombo)
+    }
+
+    /** Retoma la partida guardada. El universo se vuelve a generar alrededor. */
+    fun continueRun() {
+        applyUpgrades()
+        phase = Phase.PLAYING
+        px = 0f; py = 0f; pvx = 0f; pvy = 0f
+        mass = prefs.runMass()
+        peakMass = prefs.runPeak()
+        score = prefs.runScore()
+        runTime = prefs.runTime()
+        water = prefs.runWater()
+        energy = prefs.runEnergy()
+        life = prefs.runLife()
+        crystal = prefs.runCrystal()
+        bestCombo = prefs.runBestCombo()
+        combo = 0; comboTimer = 0f
+        invuln = 2.5f; shieldTime = 0f; boostTime = 0f; boostCooldown = 0f
+        hungerTimer = 0f
+        deathCause = ""; lastDamageAt = -99f; lastHitKind = null
+        shake = 0f; levelFlash = 0f; stageBanner = 0f
+        lastStage = stage
+        entities.clear()
+        for (p in particles) p.alive = false
+        rnd = Random(System.nanoTime())
+        skin.regenerate(rnd)
+        eventTimer = 18f
+        camX = 0f; camY = 0f
+        scale = 1f
+        touching = false
+        populateInitial()
+    }
+
     fun toShop() {
         if (phase == Phase.MENU) phase = Phase.SHOP
     }
 
     fun shopBack() {
         if (phase == Phase.SHOP) phase = Phase.MENU
+    }
+
+    fun pause() {
+        if (phase == Phase.PLAYING) phase = Phase.PAUSED
+    }
+
+    fun resumePlay() {
+        if (phase == Phase.PAUSED) phase = Phase.PLAYING
+    }
+
+    var tutorialPage = 0; private set
+
+    fun startTutorial() {
+        tutorialPage = 0
+        phase = Phase.TUTORIAL
+    }
+
+    /** @return true si el tutorial termino. */
+    fun tutorialNext(total: Int): Boolean {
+        tutorialPage++
+        if (tutorialPage >= total) {
+            tutorialPage = 0
+            prefs.tutorialSeen = true
+            phase = Phase.MENU
+            prepareMenu()
+            return true
+        }
+        return false
+    }
+
+    fun tutorialSkip() {
+        tutorialPage = 0
+        prefs.tutorialSeen = true
+        phase = Phase.MENU
+        prepareMenu()
+    }
+
+    fun toSkins() {
+        if (phase == Phase.MENU) phase = Phase.SKINS
+    }
+
+    fun skinsBack() {
+        if (phase == Phase.SKINS) phase = Phase.MENU
     }
 
     fun toRecords() {
@@ -274,6 +372,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         if (stageBanner > 0f) stageBanner -= dt
         if (shake > 0f) shake = max(0f, shake - dt * 2.4f)
 
+        if (phase == Phase.PAUSED) return
+
         if (phase != Phase.PLAYING) {
             updateParticles(dt)
             updateCamera(dt)
@@ -283,10 +383,16 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         runTime += dt
         if (mass > peakMass) peakMass = mass
 
-        // Entropia: el universo te desgasta. Si dejas de comer, encoges.
-        if (runTime > 5f) {
-            val decay = (0.010f + regionIndex * 0.005f) * (1f + runTime / 180f)
-            mass -= mass * decay * dt
+        // Entropia amable: solo muerde si dejas de comer, nunca te quita la etapa
+        // alcanzada y jamas puede matarte. Sirve para empujarte, no para castigarte.
+        hungerTimer += dt
+        if (hungerTimer > HUNGER_GRACE) {
+            val ramp = (1f + runTime / 240f).coerceAtMost(2f)
+            val rate = (0.0035f + regionIndex * 0.0010f) * ramp
+            val floor = massForLevel(stage.minLevel)
+            if (mass > floor) {
+                mass = kotlin.math.max(floor, mass - mass * rate * dt)
+            }
         }
 
         if (comboTimer > 0f) {
@@ -358,6 +464,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     }
 
     private fun updateEntities(dt: Float) {
+        measureScarcity(dt)
         val pr = planetRadius
         val gr = gravityRadius
         val visR = visibleWorldRadius() * 1.9f
@@ -435,6 +542,21 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
     }
 
+    /** 0 = hay comida de sobra a la vista, 1 = desierto. */
+    private fun measureScarcity(dt: Float) {
+        val reach = visibleWorldRadius()
+        var edible = 0
+        for (e in entities) {
+            if (e.hazard) continue
+            if (e.radius >= planetRadius * 0.92f) continue
+            if (e.distanceTo(px, py) < reach) edible++
+        }
+        val target = (region.targetEntities * 0.42f).coerceAtLeast(6f)
+        val want = (1f - edible / target).coerceIn(0f, 1f)
+        val k = 1f - exp(-1.2f * dt)
+        scarcity += (want - scarcity) * k
+    }
+
     private fun absorbable(e: Entity): Boolean {
         if (e.hazard) return false
         return e.radius < planetRadius * 0.92f
@@ -461,6 +583,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             Kind.ASTEROID -> emit(e.x, e.y, Palette.ROCK, 12, 170f)
             else -> emit(e.x, e.y, Palette.DUST, 5, 110f)
         }
+        hungerTimer = 0f
         combo++
         if (combo > bestCombo) bestCombo = combo
         comboTimer = 4.5f
@@ -526,6 +649,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
         emit(px, py, Palette.DANGER, 60, 380f)
         sfx.death()
+        prefs.clearSavedRun()
         prefs.submit(score, maxLevel, crystal)
         prefs.addRecord(
             RunRecord(score, maxLevel, maxStage.title, crystal, System.currentTimeMillis())

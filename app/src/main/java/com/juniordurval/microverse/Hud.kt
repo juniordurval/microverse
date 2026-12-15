@@ -32,6 +32,16 @@ class Hud {
     val menuRect = RectF()
     val soundRect = RectF()
     val recordsRect = RectF()
+    val continueRect = RectF()
+    val skinsRect = RectF()
+    val skinsBackRect = RectF()
+    val helpRect = RectF()
+    val pauseRect = RectF()
+    val resumeRect = RectF()
+    val exitRect = RectF()
+    val tutorialNextRect = RectF()
+    val tutorialSkipRect = RectF()
+    private val stageCards = Array(Stage.values().size) { RectF() }
     val shopBackRect = RectF()
     val recordsBackRect = RectF()
     val shopRows = Array(Upgrade.values().size) { RectF() }
@@ -75,6 +85,29 @@ class Hud {
             )
         }
         recordsBackRect.set((w - u * 36f) / 2f, h * 0.84f, (w + u * 36f) / 2f, h * 0.84f + u * 12f)
+        skinsBackRect.set((w - u * 36f) / 2f, h * 0.86f, (w + u * 36f) / 2f, h * 0.86f + u * 12f)
+
+        val ps = u * 9f
+        pauseRect.set(w / 2f - ps / 2f, top + u * 1f, w / 2f + ps / 2f, top + u * 1f + ps)
+
+        val bw2 = u * 50f
+        resumeRect.set((w - bw2) / 2f, h * 0.48f, (w + bw2) / 2f, h * 0.48f + u * 13f)
+        exitRect.set((w - bw2) / 2f, h * 0.60f, (w + bw2) / 2f, h * 0.60f + u * 13f)
+
+        tutorialNextRect.set((w - bw2) / 2f, h * 0.78f, (w + bw2) / 2f, h * 0.78f + u * 13f)
+        tutorialSkipRect.set((w - u * 30f) / 2f, h * 0.88f, (w + u * 30f) / 2f, h * 0.88f + u * 10f)
+
+        val cardTop = top + u * 20f
+        val cardH = (h * 0.82f - cardTop) / stageCards.size
+        for (i in stageCards.indices) {
+            stageCards[i].set(
+                u * 5f, cardTop + cardH * i + u * 1f,
+                w - u * 5f, cardTop + cardH * (i + 1) - u * 1f
+            )
+        }
+
+        val ss2 = u * 11f
+        helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
 
         val rowTop = top + u * 26f
         val rowH = (h * 0.80f - rowTop) / shopRows.size
@@ -143,10 +176,18 @@ class Hud {
         val chipH = u * 7f
         val gap = u * 2f
         val chipW = (w - pad * 2 - gap * 3) / 4f
-        drawChip(canvas, pad, chipY, chipW, chipH, Palette.WATER, g.water)
-        drawChip(canvas, pad + (chipW + gap), chipY, chipW, chipH, Palette.ENERGY, g.energy)
-        drawChip(canvas, pad + (chipW + gap) * 2, chipY, chipW, chipH, Palette.LIFE, g.life)
-        drawChip(canvas, pad + (chipW + gap) * 3, chipY, chipW, chipH, Palette.CRYSTAL, g.crystal)
+        drawChip(canvas, pad, chipY, chipW, chipH, Kind.WATER, g.water)
+        drawChip(canvas, pad + (chipW + gap), chipY, chipW, chipH, Kind.ENERGY, g.energy)
+        drawChip(canvas, pad + (chipW + gap) * 2, chipY, chipW, chipH, Kind.LIFE, g.life)
+        drawChip(canvas, pad + (chipW + gap) * 3, chipY, chipW, chipH, Kind.CRYSTAL, g.crystal)
+
+        drawPauseButton(canvas)
+        if (g.starving) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.DANGER
+            textThin.textSize = u * 3.6f
+            canvas.drawText("tu planeta se esta enfriando: come algo", w / 2f, h * 0.93f, textThin)
+        }
 
         // Botones
         drawActionButton(canvas, boostRect, "IMPULSO", g.boostReady, g.boostTime > 0f, Palette.ENERGY)
@@ -201,13 +242,13 @@ class Hud {
         }
     }
 
-    private fun drawChip(canvas: Canvas, x: Float, y: Float, cw: Float, ch: Float, color: Int, value: Int) {
+    private fun drawChip(canvas: Canvas, x: Float, y: Float, cw: Float, ch: Float, kind: Kind, value: Int) {
         r.set(x, y, x + cw, y + ch)
         fill.shader = null
         fill.color = Palette.PANEL
         canvas.drawRoundRect(r, ch / 2f, ch / 2f, fill)
-        fill.color = color
-        canvas.drawCircle(x + ch * 0.52f, y + ch / 2f, ch * 0.24f, fill)
+        Icons.draw(canvas, kind, x + ch * 0.52f, y + ch / 2f, ch * 0.24f, fill, Icons.colorFor(kind))
+        fill.style = Paint.Style.FILL
         text.textAlign = Paint.Align.LEFT
         text.color = Palette.TEXT
         text.textSize = ch * 0.5f
@@ -237,7 +278,28 @@ class Hud {
 
     // ------------------------------------------------------------------
 
+    private fun layoutMenuButtons(hasContinue: Boolean) {
+        val pw = u * 56f
+        val ph = u * 13f
+        val ph2 = u * 10.5f
+        var yy = if (hasContinue) h * 0.46f else h * 0.52f
+        if (hasContinue) {
+            continueRect.set((w - pw) / 2f, yy, (w + pw) / 2f, yy + ph)
+            yy += ph + u * 3.5f
+        } else {
+            continueRect.set(0f, -100f, 0f, -90f)
+        }
+        playRect.set((w - pw) / 2f, yy, (w + pw) / 2f, yy + ph)
+        yy += ph + u * 3.5f
+        upgradesRect.set((w - pw) / 2f, yy, (w + pw) / 2f, yy + ph2)
+        yy += ph2 + u * 2.5f
+        val half = (pw - u * 3f) / 2f
+        skinsRect.set((w - pw) / 2f, yy, (w - pw) / 2f + half, yy + ph2)
+        recordsRect.set((w + pw) / 2f - half, yy, (w + pw) / 2f, yy + ph2)
+    }
+
     fun drawMenu(canvas: Canvas, g: Game, prefs: Prefs) {
+        layoutMenuButtons(prefs.hasSavedRun())
         fill.shader = null
         fill.color = Color.argb(150, 6, 8, 18)
         canvas.drawRect(0f, 0f, w, h, fill)
@@ -262,9 +324,16 @@ class Hud {
         }
 
         val pulse = 0.85f + 0.15f * sin(time * 2.6f)
-        drawBigButton(canvas, playRect, "JUGAR", Palette.CRYSTAL, pulse)
+        if (prefs.hasSavedRun()) {
+            drawBigButton(canvas, continueRect, "CONTINUAR", Palette.LIFE, pulse)
+            drawBigButton(canvas, playRect, "PARTIDA NUEVA", Palette.CRYSTAL, 1f)
+        } else {
+            drawBigButton(canvas, playRect, "JUGAR", Palette.CRYSTAL, pulse)
+        }
         drawBigButton(canvas, upgradesRect, "MEJORAS", Palette.WATER, 1f)
+        drawBigButton(canvas, skinsRect, "ASPECTOS", Palette.CRYSTAL, 1f)
         drawBigButton(canvas, recordsRect, "REGISTROS", Palette.LIFE, 1f)
+        drawHelpButton(canvas)
 
         if (prefs.crystalBank > 0) {
             text.textAlign = Paint.Align.CENTER
@@ -488,6 +557,228 @@ class Hud {
             textThin.textSize = u * 2.8f
             canvas.drawText("cristal", rect.right - u * 4f, rect.centerY() + u * 5f, textThin)
         }
+    }
+
+    private fun drawPauseButton(canvas: Canvas) {
+        val cx = pauseRect.centerX()
+        val cy = pauseRect.centerY()
+        val rad = pauseRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        fill.color = Palette.TEXT
+        val bw = rad * 0.17f
+        canvas.drawRect(cx - rad * 0.36f, cy - rad * 0.4f, cx - rad * 0.36f + bw, cy + rad * 0.4f, fill)
+        canvas.drawRect(cx + rad * 0.19f, cy - rad * 0.4f, cx + rad * 0.19f + bw, cy + rad * 0.4f, fill)
+    }
+
+    private fun drawHelpButton(canvas: Canvas) {
+        val cx = helpRect.centerX()
+        val cy = helpRect.centerY()
+        val rad = helpRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.color = Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.5f
+        canvas.drawCircle(cx, cy, rad, stroke)
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.TEXT
+        text.textSize = rad * 1.1f
+        canvas.drawText("?", cx, cy + rad * 0.38f, text)
+    }
+
+    fun drawPaused(canvas: Canvas, g: Game) {
+        fill.shader = null
+        fill.color = Color.argb(215, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.TEXT
+        text.textSize = u * 11f
+        canvas.drawText("PAUSA", w / 2f, h * 0.27f, text)
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 4f
+        canvas.drawText("Nivel ${g.level}  ·  ${g.stage.title}", w / 2f, h * 0.325f, textThin)
+        canvas.drawText("${formatScore(g.score)} puntos", w / 2f, h * 0.365f, textThin)
+        textThin.color = Palette.LIFE
+        canvas.drawText("Si sales, la partida queda guardada.", w / 2f, h * 0.415f, textThin)
+
+        drawBigButton(canvas, resumeRect, "REANUDAR", Palette.CRYSTAL, 1f)
+        drawBigButton(canvas, exitRect, "GUARDAR Y SALIR", Color.argb(150, 160, 165, 190), 1f)
+    }
+
+    fun drawSkins(canvas: Canvas, prefs: Prefs) {
+        fill.shader = null
+        fill.color = Color.argb(230, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 7.5f
+        canvas.drawText("ASPECTOS", u * 5f, top + u * 10f, text)
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("En que se convierte tu planeta al crecer", u * 5f, top + u * 15f, textThin)
+
+        val stages = Stage.values()
+        for (i in stages.indices) {
+            drawStageCard(canvas, stageCards[i], stages[i], prefs.bestLevel >= stages[i].minLevel)
+        }
+        drawBigButton(canvas, skinsBackRect, "VOLVER", Color.argb(150, 160, 165, 190), 1f)
+    }
+
+    private fun drawStageCard(canvas: Canvas, rect: RectF, stage: Stage, unlocked: Boolean) {
+        fill.shader = null
+        fill.color = if (unlocked) Color.argb(110, 18, 22, 40) else Color.argb(80, 12, 13, 22)
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, fill)
+        stroke.shader = null
+        stroke.color = if (unlocked) Palette.CRYSTAL else Color.argb(45, 140, 145, 170)
+        stroke.strokeWidth = u * 0.4f
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, stroke)
+
+        val pr = rect.height() * 0.30f
+        StageArt.preview(canvas, rect.left + rect.height() * 0.52f, rect.centerY(), pr, stage, fill, !unlocked)
+
+        val lx = rect.left + rect.height() * 1.05f
+        text.textAlign = Paint.Align.LEFT
+        text.color = if (unlocked) Palette.TEXT else Palette.TEXT_DIM
+        text.textSize = u * 4.6f
+        canvas.drawText(stage.title, lx, rect.centerY() - u * 1.5f, text)
+
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 2.9f
+        if (unlocked) {
+            canvas.drawText(StageArt.summary(stage), lx, rect.centerY() + u * 3f, textThin)
+            textThin.color = Palette.LIFE
+            canvas.drawText("desbloqueado  ·  desde nivel ${stage.minLevel}", lx, rect.centerY() + u * 7f, textThin)
+        } else {
+            canvas.drawText("Alcanza el nivel ${stage.minLevel} para descubrirlo.", lx, rect.centerY() + u * 3f, textThin)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tutorial
+    // ------------------------------------------------------------------
+
+    private class Page(val title: String, val lines: Array<String>, val resources: Boolean)
+
+    private val pages = arrayOf(
+        Page("MUEVE TU PLANETA", arrayOf(
+            "Arrastra el dedo en cualquier parte",
+            "de la pantalla y el planeta te sigue.",
+            "Al soltar, continua por inercia."
+        ), false),
+        Page("ABSORBE LO MAS PEQUENO", arrayOf(
+            "Todo lo menor que tu cae dentro de",
+            "tu campo gravitacional, el circulo",
+            "tenue que te rodea. Al crecer,",
+            "atraes desde mucho mas lejos."
+        ), false),
+        Page("ESQUIVA LO MAS GRANDE", arrayOf(
+            "Meteoritos, agujeros negros y cuerpos",
+            "mayores que tu te arrancan masa.",
+            "Cuanto mas evolucionado estas,",
+            "mas caro sale cada golpe."
+        ), false),
+        Page("LOS CUATRO RECURSOS", arrayOf(), true),
+        Page("NO DEJES DE COMER", arrayOf(
+            "Si pasas unos segundos sin absorber",
+            "nada, tu planeta se enfria y encoge",
+            "poco a poco. Nunca te quita la etapa",
+            "que ya alcanzaste, solo te empuja."
+        ), false),
+        Page("EVOLUCIONA", arrayOf(
+            "Asteroide, protoplaneta, planeta vivo,",
+            "evolucionado y mundo cosmico.",
+            "El cristal que juntes no se pierde",
+            "al morir: compra mejoras permanentes."
+        ), false)
+    )
+
+    val tutorialPages: Int get() = pages.size
+
+    fun drawTutorial(canvas: Canvas, page: Int) {
+        fill.shader = null
+        fill.color = Color.argb(235, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        val p = pages[page.coerceIn(0, pages.size - 1)]
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("${page + 1} de ${pages.size}", w / 2f, top + u * 8f, textThin)
+
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.TEXT
+        text.textSize = u * 7f
+        canvas.drawText(p.title, w / 2f, h * 0.24f, text)
+
+        if (p.resources) {
+            drawResourceLegend(canvas)
+        } else {
+            textThin.color = Palette.TEXT
+            textThin.textSize = u * 4.2f
+            var yy = h * 0.36f
+            for (line in p.lines) {
+                canvas.drawText(line, w / 2f, yy, textThin)
+                yy += u * 6.2f
+            }
+        }
+
+        // Puntos de progreso
+        val dotY = h * 0.73f
+        val dotR = u * 1.4f
+        var dx = w / 2f - (pages.size - 1) * dotR * 3f / 2f
+        for (i in pages.indices) {
+            fill.color = if (i == page) Palette.CRYSTAL else Color.argb(70, 160, 160, 190)
+            canvas.drawCircle(dx, dotY, dotR, fill)
+            dx += dotR * 3f
+        }
+
+        val last = page >= pages.size - 1
+        drawBigButton(canvas, tutorialNextRect, if (last) "EMPEZAR" else "SIGUIENTE", Palette.CRYSTAL, 1f)
+        if (!last) {
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.6f
+            canvas.drawText("saltar", w / 2f, tutorialSkipRect.centerY() + u * 1.2f, textThin)
+        }
+    }
+
+    private fun drawResourceLegend(canvas: Canvas) {
+        val kinds = arrayOf(Kind.WATER, Kind.ENERGY, Kind.LIFE, Kind.CRYSTAL)
+        val names = arrayOf("AGUA", "ENERGIA", "VIDA", "CRISTAL")
+        val what = arrayOf(
+            "oceanos y ecosistemas",
+            "impulso y escudo",
+            "vegetacion y fauna",
+            "mejoras permanentes"
+        )
+        var yy = h * 0.34f
+        for (i in kinds.indices) {
+            val ix = w * 0.22f
+            Icons.draw(canvas, kinds[i], ix, yy, u * 4.2f, fill, Icons.colorFor(kinds[i]))
+            fill.style = Paint.Style.FILL
+            text.textAlign = Paint.Align.LEFT
+            text.color = Icons.colorFor(kinds[i])
+            text.textSize = u * 4.4f
+            canvas.drawText(names[i], w * 0.32f, yy - u * 0.4f, text)
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.2f
+            canvas.drawText(what[i], w * 0.32f, yy + u * 4f, textThin)
+            yy += u * 10f
+        }
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("El polvo y las rocas solo dan masa y puntos.", w / 2f, yy + u * 1f, textThin)
     }
 
     private fun drawBigButton(canvas: Canvas, rect: RectF, label: String, color: Int, pulse: Float) {

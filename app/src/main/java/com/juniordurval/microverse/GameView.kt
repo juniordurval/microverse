@@ -49,6 +49,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
         renderer.buildStars(width, height)
         game.prepareMenu()
+        if (!prefs.tutorialSeen && game.phase == Phase.MENU) game.startTutorial()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -63,6 +64,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     fun pause() {
+        if (game.phase == Phase.PLAYING) {
+            game.pause()
+            game.saveRun()
+        }
         running = false
         thread?.let {
             try { it.join(1200) } catch (e: InterruptedException) { }
@@ -79,9 +84,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     /** @return true si el gesto fue consumido (no cerrar la aplicacion). */
     fun handleBack(): Boolean {
         return when (game.phase) {
-            Phase.PLAYING, Phase.DEAD -> { game.toMenu(); true }
+            Phase.PLAYING -> { game.pause(); game.saveRun(); true }
+            Phase.PAUSED -> { game.resumePlay(); true }
+            Phase.DEAD -> { game.toMenu(); true }
             Phase.SHOP -> { game.shopBack(); true }
             Phase.RECORDS -> { game.recordsBack(); true }
+            Phase.SKINS -> { game.skinsBack(); true }
+            Phase.TUTORIAL -> { game.tutorialSkip(); true }
             else -> false
         }
     }
@@ -138,6 +147,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 Phase.MENU -> hud.drawMenu(canvas, game, prefs)
                 Phase.SHOP -> hud.drawShop(canvas, prefs)
                 Phase.RECORDS -> hud.drawRecords(canvas, prefs)
+                Phase.SKINS -> hud.drawSkins(canvas, prefs)
+                Phase.TUTORIAL -> hud.drawTutorial(canvas, game.tutorialPage)
+                Phase.PAUSED -> {
+                    hud.drawPlaying(canvas, game)
+                    hud.drawPaused(canvas, game)
+                }
                 Phase.DEAD -> {
                     hud.drawPlaying(canvas, game)
                     hud.drawDead(canvas, game, prefs)
@@ -165,15 +180,47 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     val y = event.y
                     when {
                         hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.helpRect.contains(x, y) -> game.startTutorial()
                         hud.upgradesRect.contains(x, y) -> game.toShop()
                         hud.recordsRect.contains(x, y) -> game.toRecords()
-                        else -> game.start()
+                        hud.skinsRect.contains(x, y) -> game.toSkins()
+                        prefs.hasSavedRun() && hud.continueRect.contains(x, y) -> game.continueRun()
+                        hud.playRect.contains(x, y) -> game.start()
+                        // Con partida guardada, un toque al vacio no la borra
+                        !prefs.hasSavedRun() -> game.start()
+                        else -> { }
                     }
                 }
                 return true
             }
             Phase.RECORDS -> {
                 if (action == MotionEvent.ACTION_DOWN) game.recordsBack()
+                return true
+            }
+            Phase.SKINS -> {
+                if (action == MotionEvent.ACTION_DOWN) game.skinsBack()
+                return true
+            }
+            Phase.TUTORIAL -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    val x = event.x
+                    val y = event.y
+                    if (hud.tutorialSkipRect.contains(x, y)) game.tutorialSkip()
+                    else if (hud.tutorialNextRect.contains(x, y)) game.tutorialNext(hud.tutorialPages)
+                }
+                return true
+            }
+            Phase.PAUSED -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    val x = event.x
+                    val y = event.y
+                    if (hud.resumeRect.contains(x, y)) {
+                        game.resumePlay()
+                    } else if (hud.exitRect.contains(x, y)) {
+                        game.saveRun()
+                        game.toMenu()
+                    }
+                }
                 return true
             }
             Phase.SHOP -> {
@@ -214,7 +261,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 val id = event.getPointerId(idx)
                 val x = event.getX(idx)
                 val y = event.getY(idx)
-                if (hud.boostRect.contains(x, y)) {
+                if (hud.pauseRect.contains(x, y)) {
+                    game.pause()
+                    game.saveRun()
+                } else if (hud.boostRect.contains(x, y)) {
                     game.tryBoost()
                 } else if (hud.shieldRect.contains(x, y)) {
                     game.tryShield()

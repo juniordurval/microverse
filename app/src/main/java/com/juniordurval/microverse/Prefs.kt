@@ -105,6 +105,48 @@ class Prefs(context: Context) {
         sp.edit().putString("records", sb.toString()).apply()
     }
 
+    // ------------------------------------------------------------------
+    // Partida guardada: permite salir al menu y continuar despues
+    // ------------------------------------------------------------------
+
+    fun hasSavedRun(): Boolean = sp.getBoolean("run_active", false)
+
+    fun saveRun(
+        mass: Float, peak: Float, score: Long, time: Float,
+        water: Int, energy: Int, life: Int, crystal: Int, bestCombo: Int
+    ) {
+        sp.edit()
+            .putBoolean("run_active", true)
+            .putFloat("run_mass", mass)
+            .putFloat("run_peak", peak)
+            .putLong("run_score", score)
+            .putFloat("run_time", time)
+            .putInt("run_water", water)
+            .putInt("run_energy", energy)
+            .putInt("run_life", life)
+            .putInt("run_crystal", crystal)
+            .putInt("run_combo", bestCombo)
+            .apply()
+    }
+
+    fun clearSavedRun() {
+        sp.edit().putBoolean("run_active", false).apply()
+    }
+
+    fun runMass(): Float = sp.getFloat("run_mass", 2f)
+    fun runPeak(): Float = sp.getFloat("run_peak", 2f)
+    fun runScore(): Long = sp.getLong("run_score", 0L)
+    fun runTime(): Float = sp.getFloat("run_time", 0f)
+    fun runWater(): Int = sp.getInt("run_water", 0)
+    fun runEnergy(): Int = sp.getInt("run_energy", 0)
+    fun runLife(): Int = sp.getInt("run_life", 0)
+    fun runCrystal(): Int = sp.getInt("run_crystal", 0)
+    fun runBestCombo(): Int = sp.getInt("run_combo", 0)
+
+    var tutorialSeen: Boolean
+        get() = sp.getBoolean("tutorial_seen", false)
+        set(v) = sp.edit().putBoolean("tutorial_seen", v).apply()
+
     fun upgradeLevel(u: Upgrade): Int = sp.getInt("up_" + u.id, 0)
 
     /** @return true si la compra se realizo. */

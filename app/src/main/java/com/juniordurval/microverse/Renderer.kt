@@ -145,11 +145,9 @@ class Renderer {
             if (x < -r * 4 - 60 || x > w + r * 4 + 60 || y < -r * 4 - 60 || y > h + r * 4 + 60) continue
             when (e.kind) {
                 Kind.DUST -> drawDust(canvas, x, y, r)
-                Kind.WATER -> drawGem(canvas, x, y, r, Palette.WATER, e)
-                Kind.ENERGY -> drawGem(canvas, x, y, r, Palette.ENERGY, e)
-                Kind.LIFE -> drawGem(canvas, x, y, r, Palette.LIFE, e)
-                Kind.CRYSTAL -> drawGem(canvas, x, y, r, Palette.CRYSTAL, e)
-                Kind.ASTEROID -> drawRock(canvas, x, y, r, e, Palette.ROCK, false)
+                Kind.WATER, Kind.ENERGY, Kind.LIFE, Kind.CRYSTAL ->
+                    drawResource(canvas, x, y, r, e)
+                Kind.ASTEROID -> drawRock(canvas, x, y, r, e, rockTone(e.seed), false)
                 Kind.METEOR -> drawMeteor(canvas, x, y, r, e, s)
                 Kind.COMET -> drawComet(canvas, x, y, r, e, s)
                 Kind.STAR -> drawStar(canvas, x, y, r)
@@ -165,19 +163,35 @@ class Renderer {
         canvas.drawCircle(x, y, max(1f, r), paint)
     }
 
-    private fun drawGem(canvas: Canvas, x: Float, y: Float, r: Float, color: Int, e: Entity) {
-        val pulse = 1f + 0.16f * sin(time * 3.4f + e.seed.toFloat())
-        val rr = max(1.4f, r * pulse)
+    private fun drawResource(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {
+        val color = Icons.colorFor(e.kind)
+        val pulse = 1f + 0.14f * sin(time * 3.2f + e.seed.toFloat())
+        val rr = max(1.6f, r * pulse)
         paint.shader = null
-        paint.color = Color.argb(60, Color.red(color), Color.green(color), Color.blue(color))
-        canvas.drawCircle(x, y, rr * 2.3f, paint)
-        paint.color = Color.argb(110, Color.red(color), Color.green(color), Color.blue(color))
-        canvas.drawCircle(x, y, rr * 1.5f, paint)
-        paint.color = color
-        canvas.drawCircle(x, y, rr, paint)
-        paint.color = Color.argb(220, 255, 255, 255)
-        canvas.drawCircle(x - rr * 0.3f, y - rr * 0.32f, max(0.6f, rr * 0.3f), paint)
+        paint.style = Paint.Style.FILL
+        // Halo
+        paint.color = Color.argb(46, Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawCircle(x, y, rr * 2.5f, paint)
+        paint.color = Color.argb(96, Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawCircle(x, y, rr * 1.6f, paint)
+        // El simbolo dice que es: gota, rayo, brote o gema
+        canvas.save()
+        canvas.rotate(sin(time * 1.1f + e.seed.toFloat()) * 7f, x, y)
+        Icons.draw(canvas, e.kind, x, y, rr, paint, color)
+        canvas.restore()
+        paint.style = Paint.Style.FILL
     }
+
+    private val rockTones = intArrayOf(
+        Color.rgb(150, 132, 118),
+        Color.rgb(124, 116, 112),
+        Color.rgb(162, 128, 104),
+        Color.rgb(112, 104, 122),
+        Color.rgb(176, 160, 146),
+        Color.rgb(138, 110, 96)
+    )
+
+    private fun rockTone(seed: Int): Int = rockTones[((seed ushr 7) and 0x7FFFFFFF) % rockTones.size]
 
     private fun drawRock(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity, base: Int, hot: Boolean) {
         val variant = polyR[((e.seed ushr 3) and 0x7FFFFFFF) % polyR.size]
@@ -194,11 +208,26 @@ class Renderer {
         paint.shader = null
         paint.color = base
         canvas.drawPath(path, paint)
-        // Sombreado lateral para dar volumen.
-        paint.color = Color.argb(70, 0, 0, 0)
+        // Volumen, facetas y crateres: ninguna roca igual a otra.
         canvas.save()
         canvas.clipPath(path)
+        paint.color = Color.argb(70, 0, 0, 0)
         canvas.drawCircle(x + r * 0.5f, y + r * 0.55f, r * 1.05f, paint)
+        paint.color = Color.argb(46, 255, 255, 255)
+        canvas.drawCircle(x - r * 0.42f, y - r * 0.45f, r * 0.62f, paint)
+        val sd = (e.seed ushr 11) and 0xFF
+        val craters = 2 + (sd % 3)
+        for (i in 0 until craters) {
+            val a = e.spin * 0.4f + i * 2.1f + sd
+            val d = r * (0.18f + ((sd shr i) and 7) * 0.075f)
+            val cr = r * (0.13f + ((sd shr (i + 2)) and 3) * 0.055f)
+            val cxx = x + cos(a) * d
+            val cyy = y + sin(a) * d
+            paint.color = Color.argb(64, 0, 0, 0)
+            canvas.drawCircle(cxx, cyy, cr, paint)
+            paint.color = Color.argb(40, 255, 255, 255)
+            canvas.drawCircle(cxx - cr * 0.22f, cyy - cr * 0.24f, cr * 0.72f, paint)
+        }
         canvas.restore()
         if (hot) {
             paint.color = Color.argb(150, 255, 140, 60)
@@ -347,30 +376,45 @@ class Renderer {
             paint.shader = null
         }
 
-        // Cuerpo
+        // Cuerpo. En la etapa asteroide no es una esfera: es una roca.
         val core = coreColor(stage)
         val surf = surfaceColor(stage)
+        path.reset()
+        if (stage == Stage.ASTEROIDE && skin.silhouette.isNotEmpty()) {
+            val n = skin.silhouette.size
+            for (i in 0 until n) {
+                val a = i * (6.2832f / n)
+                val rr = r * skin.silhouette[i]
+                val sxp = x + cos(a) * rr
+                val syp = y + sin(a) * rr
+                if (i == 0) path.moveTo(sxp, syp) else path.lineTo(sxp, syp)
+            }
+            path.close()
+        } else {
+            path.addCircle(x, y, r, Path.Direction.CW)
+        }
         paint.shader = RadialGradient(
             x - r * 0.34f, y - r * 0.36f, r * 1.5f,
             intArrayOf(core, surf, darken(surf, 0.5f)),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(x, y, r, paint)
+        canvas.drawPath(path, paint)
         paint.shader = null
 
-        // Rasgos recortados al disco del planeta
+        // Rasgos recortados al cuerpo del planeta
         canvas.save()
-        path.reset()
-        path.addCircle(x, y, r, Path.Direction.CW)
         canvas.clipPath(path)
 
         if (stage == Stage.ASTEROIDE) {
-            paint.color = Color.argb(80, 0, 0, 0)
             for (i in skin.craterX.indices) {
-                canvas.drawCircle(
-                    x + skin.craterX[i] * r, y + skin.craterY[i] * r, skin.craterR[i] * r, paint
-                )
+                val cxx = x + skin.craterX[i] * r
+                val cyy = y + skin.craterY[i] * r
+                val cr = skin.craterR[i] * r
+                paint.color = Color.argb(88, 0, 0, 0)
+                canvas.drawCircle(cxx, cyy, cr, paint)
+                paint.color = Color.argb(52, 255, 248, 236)
+                canvas.drawCircle(cxx - cr * 0.2f, cyy - cr * 0.22f, cr * 0.74f, paint)
             }
         }
 
@@ -382,6 +426,39 @@ class Renderer {
                     x + skin.landX[i] * r, y + skin.landY[i] * r, skin.landR[i] * r, paint
                 )
             }
+            // Costas: un borde mas oscuro separa tierra de oceano
+            strokePaint.shader = null
+            strokePaint.color = Color.argb(90, 12, 40, 36)
+            strokePaint.strokeWidth = max(1f, r * 0.035f)
+            for (i in skin.landX.indices) {
+                canvas.drawCircle(
+                    x + skin.landX[i] * r, y + skin.landY[i] * r, skin.landR[i] * r, strokePaint
+                )
+            }
+
+            // Cordilleras: relieve real sobre la tierra
+            for (i in skin.ridgeA.indices) {
+                val a = skin.ridgeA[i]
+                val d = skin.ridgeD[i] * r
+                val sz = skin.ridgeS[i] * r
+                val mx = x + cos(a) * d
+                val my = y + sin(a) * d
+                path.reset()
+                path.moveTo(mx - sz, my + sz * 0.5f)
+                path.lineTo(mx, my - sz * 0.85f)
+                path.lineTo(mx + sz, my + sz * 0.5f)
+                path.close()
+                paint.color = Color.argb(120, 96, 84, 66)
+                canvas.drawPath(path, paint)
+                path.reset()
+                path.moveTo(mx, my - sz * 0.85f)
+                path.lineTo(mx + sz, my + sz * 0.5f)
+                path.lineTo(mx + sz * 0.25f, my + sz * 0.5f)
+                path.close()
+                paint.color = Color.argb(110, 232, 226, 214)
+                canvas.drawPath(path, paint)
+            }
+
             // Casquetes polares: hacen que se lea como planeta y no como roca
             paint.color = Color.argb(205, 232, 242, 255)
             canvas.drawCircle(x, y - r * 0.94f, r * 0.42f, paint)
@@ -493,29 +570,11 @@ class Renderer {
         canvas.restore()
     }
 
-    private fun coreColor(stage: Stage): Int = when (stage) {
-        Stage.ASTEROIDE -> Color.rgb(168, 150, 134)
-        Stage.PROTOPLANETA -> Color.rgb(96, 170, 225)
-        Stage.PLANETA_VIVO -> Color.rgb(104, 196, 226)
-        Stage.EVOLUCIONADO -> Color.rgb(118, 206, 220)
-        Stage.MUNDO_COSMICO -> Color.rgb(176, 158, 255)
-    }
+    private fun coreColor(stage: Stage): Int = StageArt.core(stage)
 
-    private fun surfaceColor(stage: Stage): Int = when (stage) {
-        Stage.ASTEROIDE -> Color.rgb(112, 98, 88)
-        Stage.PROTOPLANETA -> Color.rgb(36, 96, 168)
-        Stage.PLANETA_VIVO -> Color.rgb(28, 104, 160)
-        Stage.EVOLUCIONADO -> Color.rgb(24, 96, 150)
-        Stage.MUNDO_COSMICO -> Color.rgb(78, 62, 160)
-    }
+    private fun surfaceColor(stage: Stage): Int = StageArt.surface(stage)
 
-    private fun landColor(stage: Stage): Int = when (stage) {
-        Stage.PROTOPLANETA -> Color.argb(210, 124, 108, 92)
-        Stage.PLANETA_VIVO -> Color.argb(225, 62, 148, 78)
-        Stage.EVOLUCIONADO -> Color.argb(235, 54, 140, 84)
-        Stage.MUNDO_COSMICO -> Color.argb(225, 120, 180, 150)
-        else -> Color.argb(200, 120, 108, 96)
-    }
+    private fun landColor(stage: Stage): Int = StageArt.land(stage)
 
     private fun darken(c: Int, f: Float): Int = Color.rgb(
         (Color.red(c) * f).toInt().coerceIn(0, 255),
