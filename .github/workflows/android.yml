@@ -50,23 +50,25 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
-      - name: Publicar el registro en el resumen
+      - name: Mostrar errores como anotaciones
         if: always()
         run: |
+          if [ ! -f build.log ]; then
+            echo "::error::no se genero build.log"
+            exit 0
+          fi
           {
             echo "## Registro de compilacion"
-            echo ""
             echo '```'
-            if [ -f build.log ]; then
-              grep -E "^(e:|w:|FAILURE|\* What went wrong|\* Try|Caused by|error:|ERROR)" build.log | head -120
-              echo ""
-              echo "----- ultimas lineas -----"
-              tail -c 12000 build.log
-            else
-              echo "no se genero build.log"
-            fi
+            tail -c 12000 build.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          grep -nE "^(e: |w: |FAILURE|\* What went wrong|Caused by|> |Execution failed|error:)" build.log \
+            | head -20 > errores.txt || true
+          while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | sed 's/%/%25/g' | tr -d '\r' | cut -c1-500)
+            echo "::error::$clean"
+          done < errores.txt
 
       - name: Publicar APK
         if: success()
