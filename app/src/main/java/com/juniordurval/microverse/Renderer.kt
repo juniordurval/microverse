@@ -13,7 +13,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -38,13 +37,6 @@ class Renderer {
     private var starY = FloatArray(0)
     private var starS = FloatArray(0)
     private var starA = FloatArray(0)
-
-    // --- Cache del planeta ---
-    private var bodyShader: RadialGradient? = null
-    private var bodyShaderRadius = 0f
-    private var bodyShaderStage: Stage? = null
-    private var haloShader: RadialGradient? = null
-    private var haloRadius = 0f
 
     private val polyR = Array(6) { i ->
         val r = Random(1000 + i)
@@ -345,15 +337,6 @@ class Renderer {
 
         // Atmosfera
         if (stage.ordinal >= Stage.PROTOPLANETA.ordinal) {
-            if (haloShader == null || kotlin.math.abs(haloRadius - r) > r * 0.04f) {
-                haloShader = RadialGradient(
-                    x, y, r * 1.55f,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(90, 120, 190, 255), Color.TRANSPARENT),
-                    floatArrayOf(0.64f, 0.78f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                haloRadius = r
-            }
             paint.shader = RadialGradient(
                 x, y, r * 1.55f,
                 intArrayOf(Color.TRANSPARENT, Color.argb(80, 120, 190, 255), Color.TRANSPARENT),

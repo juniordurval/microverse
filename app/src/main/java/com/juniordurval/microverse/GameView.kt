@@ -48,6 +48,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         game.resize(width.toFloat(), height.toFloat())
         hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
         renderer.buildStars(width, height)
+        game.prepareMenu()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -132,10 +133,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
             when (game.phase) {
                 Phase.PLAYING -> hud.drawPlaying(canvas, game)
-                Phase.MENU -> {
-                    hud.drawPlaying(canvas, game)
-                    hud.drawMenu(canvas, game, prefs)
-                }
+                Phase.MENU -> hud.drawMenu(canvas, game, prefs)
                 Phase.DEAD -> {
                     hud.drawPlaying(canvas, game)
                     hud.drawDead(canvas, game, prefs)

@@ -149,6 +149,17 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     fun toMenu() {
         phase = Phase.MENU
+        prepareMenu()
+    }
+
+    /** Universo decorativo que se ve detras del menu principal. */
+    fun prepareMenu() {
+        if (phase != Phase.MENU) return
+        px = 0f; py = 0f; pvx = 0f; pvy = 0f
+        mass = MASS_START
+        camX = 0f; camY = 0f
+        entities.clear()
+        populateInitial()
     }
 
     // ------------------------------------------------------------------
