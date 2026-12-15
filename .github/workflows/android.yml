@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
     steps:
@@ -81,3 +83,16 @@ jobs:
           name: microverse-aab
           path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+      - name: Publicar descarga directa
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk "microverse-$GITHUB_RUN_NUMBER.apk"
+          cp app/build/outputs/bundle/release/*.aab "microverse-$GITHUB_RUN_NUMBER.aab"
+          gh release create "build-$GITHUB_RUN_NUMBER" \
+            "microverse-$GITHUB_RUN_NUMBER.apk" \
+            "microverse-$GITHUB_RUN_NUMBER.aab" \
+            --title "MICROVERSE build $GITHUB_RUN_NUMBER" \
+            --notes "APK instalable para probar en Android y AAB para Google Play."
