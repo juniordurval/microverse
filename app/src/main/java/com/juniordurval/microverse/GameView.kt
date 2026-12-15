@@ -80,6 +80,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     fun handleBack(): Boolean {
         return when (game.phase) {
             Phase.PLAYING, Phase.DEAD -> { game.toMenu(); true }
+            Phase.SHOP -> { game.shopBack(); true }
             else -> false
         }
     }
@@ -134,6 +135,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             when (game.phase) {
                 Phase.PLAYING -> hud.drawPlaying(canvas, game)
                 Phase.MENU -> hud.drawMenu(canvas, game, prefs)
+                Phase.SHOP -> hud.drawShop(canvas, prefs)
                 Phase.DEAD -> {
                     hud.drawPlaying(canvas, game)
                     hud.drawDead(canvas, game, prefs)
@@ -159,10 +161,28 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 if (action == MotionEvent.ACTION_DOWN) {
                     val x = event.x
                     val y = event.y
-                    if (hud.soundRect.contains(x, y)) {
-                        prefs.soundOn = !prefs.soundOn
+                    when {
+                        hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.upgradesRect.contains(x, y) -> game.toShop()
+                        else -> game.start()
+                    }
+                }
+                return true
+            }
+            Phase.SHOP -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    val x = event.x
+                    val y = event.y
+                    if (hud.shopBackRect.contains(x, y)) {
+                        game.shopBack()
                     } else {
-                        game.start()
+                        val ups = Upgrade.values()
+                        for (i in ups.indices) {
+                            if (hud.shopRows[i].contains(x, y)) {
+                                if (prefs.buyUpgrade(ups[i])) sfx.levelUp() else sfx.impact()
+                                break
+                            }
+                        }
                     }
                 }
                 return true

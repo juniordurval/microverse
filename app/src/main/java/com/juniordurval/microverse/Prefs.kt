@@ -28,6 +28,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("sound_on", true)
         set(v) = sp.edit().putBoolean("sound_on", v).apply()
 
+    var crystalBank: Int
+        get() = sp.getInt("crystal_bank", 0)
+        private set(v) = sp.edit().putInt("crystal_bank", v).apply()
+
     var lastScoreWasRecord: Boolean = false
         private set
 
@@ -36,6 +40,33 @@ class Prefs(context: Context) {
         if (lastScoreWasRecord) bestScore = score
         if (level > bestLevel) bestLevel = level
         totalCrystal += crystal
+        crystalBank += crystal
         runs += 1
+    }
+
+    fun addCrystal(amount: Int) {
+        if (amount <= 0) return
+        crystalBank += amount
+        totalCrystal += amount
+    }
+
+    fun upgradeLevel(u: Upgrade): Int = sp.getInt("up_" + u.id, 0)
+
+    /** @return true si la compra se realizo. */
+    fun buyUpgrade(u: Upgrade): Boolean {
+        val lvl = upgradeLevel(u)
+        if (lvl >= u.maxLevel) return false
+        val price = u.cost(lvl)
+        if (crystalBank < price) return false
+        sp.edit()
+            .putInt("up_" + u.id, lvl + 1)
+            .putInt("crystal_bank", crystalBank - price)
+            .apply()
+        return true
+    }
+
+    fun canAfford(u: Upgrade): Boolean {
+        val lvl = upgradeLevel(u)
+        return lvl < u.maxLevel && crystalBank >= u.cost(lvl)
     }
 }

@@ -11,7 +11,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Phase { MENU, PLAYING, DEAD }
+enum class Phase { MENU, SHOP, PLAYING, DEAD }
 
 class Particle {
     @JvmField var x = 0f
@@ -87,6 +87,25 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     private var eventTimer = 18f
     private var spawnAccum = 0f
 
+    // --- Mejoras permanentes ---
+    private var gravBonus = 1f
+    private var speedBonus = 1f
+    private var shieldSeconds = 6f
+    private var shieldCost = 14
+    private var startMass = MASS_START
+    private var revivesLeft = 0
+    var peakMass = MASS_START; private set
+
+    private fun applyUpgrades() {
+        gravBonus = 1f + prefs.upgradeLevel(Upgrade.GRAVEDAD) * 0.09f
+        speedBonus = 1f + prefs.upgradeLevel(Upgrade.VELOCIDAD) * 0.07f
+        val esc = prefs.upgradeLevel(Upgrade.ESCUDO)
+        shieldSeconds = 6f + esc * 2f
+        shieldCost = 14 - esc * 2
+        startMass = MASS_START * (1f + prefs.upgradeLevel(Upgrade.NUCLEO) * 0.55f)
+        revivesLeft = prefs.upgradeLevel(Upgrade.RENACER)
+    }
+
     // --- Control ---
     private var touching = false
     private var anchorX = 0f
@@ -98,7 +117,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         get() = 16f * mass.pow(1f / 3f)
 
     val gravityRadius: Float
-        get() = planetRadius * (1.75f + min(level, 60) * 0.03f)
+        get() = planetRadius * (1.75f + min(level, 60) * 0.03f) * gravBonus
 
     val level: Int
         get() {
@@ -119,7 +138,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     private fun massForLevel(l: Int): Float = MASS_BASE * LEVEL_FACTOR.pow(l - 1)
 
-    private val maxSpeed: Float get() = 170f + planetRadius * 4.4f
+    private val maxSpeed: Float get() = (170f + planetRadius * 4.4f) * speedBonus
 
     fun resize(w: Float, h: Float) {
         width = w
@@ -127,9 +146,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     }
 
     fun start() {
+        applyUpgrades()
         phase = Phase.PLAYING
         px = 0f; py = 0f; pvx = 0f; pvy = 0f
-        mass = MASS_START
+        mass = startMass
+        peakMass = startMass
         water = 0; energy = 0; life = 0; crystal = 0
         score = 0L
         runTime = 0f
@@ -152,9 +173,18 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         prepareMenu()
     }
 
+    fun toShop() {
+        if (phase == Phase.MENU) phase = Phase.SHOP
+    }
+
+    fun shopBack() {
+        if (phase == Phase.SHOP) phase = Phase.MENU
+    }
+
     /** Universo decorativo que se ve detras del menu principal. */
     fun prepareMenu() {
         if (phase != Phase.MENU) return
+        applyUpgrades()
         px = 0f; py = 0f; pvx = 0f; pvy = 0f
         mass = MASS_START
         camX = 0f; camY = 0f
@@ -193,9 +223,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     fun tryShield() {
         if (phase != Phase.PLAYING) return
         if (shieldTime > 0f) return
-        if (energy < 14) return
-        energy -= 14
-        shieldTime = 6f
+        if (energy < shieldCost) return
+        energy -= shieldCost
+        shieldTime = shieldSeconds
         sfx.shield()
     }
 
@@ -217,6 +247,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
 
         runTime += dt
+        if (mass > peakMass) peakMass = mass
         if (invuln > 0f) invuln -= dt
         if (shieldTime > 0f) shieldTime -= dt
         if (boostTime > 0f) boostTime -= dt
@@ -424,10 +455,32 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     private fun die() {
         if (phase == Phase.DEAD) return
+        if (revivesLeft > 0) {
+            revivesLeft--
+            revive()
+            return
+        }
         phase = Phase.DEAD
         emit(px, py, Palette.DANGER, 60, 380f)
         sfx.death()
         prefs.submit(score, level, crystal)
+    }
+
+    /** Segunda oportunidad: recupera parte de la masa alcanzada y limpia el peligro. */
+    private fun revive() {
+        mass = kotlin.math.max(2.6f, peakMass * 0.35f)
+        invuln = 3.2f
+        shieldTime = 2.5f
+        shake = 1f
+        announce("Has renacido")
+        emit(px, py, Palette.CRYSTAL, 50, 340f)
+        sfx.evolve()
+        var i = 0
+        while (i < entities.size) {
+            val e = entities[i]
+            if (e.hazard && e.distanceTo(px, py) < gravityRadius * 2.6f) entities.removeAt(i)
+            else i++
+        }
     }
 
     // ------------------------------------------------------------------
@@ -585,6 +638,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     val isInvulnerable: Boolean get() = invuln > 0f
     val boostReady: Boolean get() = boostCooldown <= 0f && energy >= 6
-    val shieldReady: Boolean get() = shieldTime <= 0f && energy >= 14
+    val shieldReady: Boolean get() = shieldTime <= 0f && energy >= shieldCost
+    val revives: Int get() = revivesLeft
     fun shakeOffset(): Float = if (shake <= 0f) 0f else shake * 14f
 }

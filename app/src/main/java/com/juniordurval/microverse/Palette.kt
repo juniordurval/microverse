@@ -16,5 +16,5 @@ object Palette {
 
     val TEXT = Color.rgb(238, 240, 250)
     val TEXT_DIM = Color.rgb(150, 155, 180)
-    val PANEL = Color.argb(120, 10, 12, 24)
+    val PANEL = Color.argb(205, 12, 15, 28)
 }

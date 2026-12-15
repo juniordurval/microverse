@@ -24,9 +24,12 @@ class Hud {
     val boostRect = RectF()
     val shieldRect = RectF()
     val playRect = RectF()
+    val upgradesRect = RectF()
     val retryRect = RectF()
     val menuRect = RectF()
     val soundRect = RectF()
+    val shopBackRect = RectF()
+    val shopRows = Array(Upgrade.values().size) { RectF() }
 
     private var w = 0f
     private var h = 0f
@@ -48,7 +51,20 @@ class Hud {
 
         val pw = u * 56f
         val ph = u * 15f
-        playRect.set((w - pw) / 2f, h * 0.62f, (w + pw) / 2f, h * 0.62f + ph)
+        playRect.set((w - pw) / 2f, h * 0.56f, (w + pw) / 2f, h * 0.56f + ph)
+        val uy = h * 0.56f + ph + u * 5f
+        upgradesRect.set((w - pw) / 2f, uy, (w + pw) / 2f, uy + ph)
+
+        val rowTop = top + u * 26f
+        val rowH = (h * 0.80f - rowTop) / shopRows.size
+        for (i in shopRows.indices) {
+            shopRows[i].set(
+                u * 5f, rowTop + rowH * i + u * 1.5f,
+                w - u * 5f, rowTop + rowH * (i + 1) - u * 1.5f
+            )
+        }
+        val bw = u * 36f
+        shopBackRect.set((w - bw) / 2f, h * 0.84f, (w + bw) / 2f, h * 0.84f + u * 12f)
         retryRect.set((w - pw) / 2f, h * 0.60f, (w + pw) / 2f, h * 0.60f + ph)
         val mw = u * 36f
         menuRect.set((w - mw) / 2f, h * 0.60f + ph + u * 5f, (w + mw) / 2f, h * 0.60f + ph * 1.8f + u * 5f)
@@ -73,6 +89,14 @@ class Hud {
         textThin.textSize = u * 3.8f
         textThin.textAlign = Paint.Align.LEFT
         canvas.drawText(g.stage.title, pad, top + u * 11f, textThin)
+
+        if (g.revives > 0) {
+            val label = if (g.revives == 1) "1 renacimiento" else g.revives.toString() + " renacimientos"
+            val tw = textThin.measureText(g.stage.title) + u * 3f
+            textThin.color = Palette.CRYSTAL
+            canvas.drawText(label, pad + tw, top + u * 11f, textThin)
+            textThin.color = Palette.TEXT_DIM
+        }
 
         // Puntuacion
         text.textAlign = Paint.Align.RIGHT
@@ -199,6 +223,14 @@ class Hud {
 
         val pulse = 0.85f + 0.15f * sin(time * 2.6f)
         drawBigButton(canvas, playRect, "JUGAR", Palette.CRYSTAL, pulse)
+        drawBigButton(canvas, upgradesRect, "MEJORAS", Palette.WATER, 1f)
+
+        if (prefs.crystalBank > 0) {
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.CRYSTAL
+            text.textSize = u * 4.6f
+            canvas.drawText(prefs.crystalBank.toString() + " cristal", w / 2f, h * 0.485f, text)
+        }
 
         textThin.textSize = u * 3.6f
         textThin.color = Palette.TEXT_DIM
@@ -251,6 +283,93 @@ class Hud {
 
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)
         drawBigButton(canvas, menuRect, "MENU", Color.argb(140, 160, 165, 190), 1f)
+    }
+
+    fun drawShop(canvas: Canvas, prefs: Prefs) {
+        fill.shader = null
+        fill.color = Color.argb(225, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 7.5f
+        canvas.drawText("MEJORAS", u * 5f, top + u * 10f, text)
+
+        text.textAlign = Paint.Align.RIGHT
+        text.color = Palette.CRYSTAL
+        text.textSize = u * 6f
+        canvas.drawText(prefs.crystalBank.toString(), w - u * 5f, top + u * 10f, text)
+        textThin.textAlign = Paint.Align.RIGHT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("cristal cosmico", w - u * 5f, top + u * 14.5f, textThin)
+
+        textThin.textAlign = Paint.Align.LEFT
+        canvas.drawText("El cristal que juntas sobrevive a la muerte.", u * 5f, top + u * 14.5f, textThin)
+
+        val ups = Upgrade.values()
+        for (i in ups.indices) {
+            drawUpgradeRow(canvas, shopRows[i], ups[i], prefs)
+        }
+
+        drawBigButton(canvas, shopBackRect, "VOLVER", Color.argb(150, 160, 165, 190), 1f)
+    }
+
+    private fun drawUpgradeRow(canvas: Canvas, rect: RectF, up: Upgrade, prefs: Prefs) {
+        val lvl = prefs.upgradeLevel(up)
+        val maxed = lvl >= up.maxLevel
+        val afford = prefs.canAfford(up)
+
+        fill.shader = null
+        fill.color = Color.argb(110, 16, 20, 36)
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, fill)
+        stroke.shader = null
+        stroke.color = when {
+            maxed -> Color.argb(120, 69, 217, 106)
+            afford -> Palette.CRYSTAL
+            else -> Color.argb(60, 140, 145, 170)
+        }
+        stroke.strokeWidth = u * 0.4f
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, stroke)
+
+        val lx = rect.left + u * 4f
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 4.4f
+        canvas.drawText(up.title, lx, rect.top + u * 7f, text)
+
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.2f
+        canvas.drawText(up.desc, lx, rect.top + u * 11.5f, textThin)
+        textThin.color = Color.argb(200, 181, 105, 245)
+        canvas.drawText(up.effect(lvl), lx, rect.top + u * 16f, textThin)
+
+        // Puntos de nivel
+        val pipR = u * 1.3f
+        var pxx = lx
+        val pipY = rect.bottom - u * 3.5f
+        for (i in 0 until up.maxLevel) {
+            fill.color = if (i < lvl) Palette.CRYSTAL else Color.argb(70, 160, 160, 190)
+            canvas.drawCircle(pxx + pipR, pipY, pipR, fill)
+            pxx += pipR * 3f
+        }
+
+        // Precio
+        text.textAlign = Paint.Align.RIGHT
+        if (maxed) {
+            text.color = Palette.LIFE
+            text.textSize = u * 4f
+            canvas.drawText("AL MAXIMO", rect.right - u * 4f, rect.centerY() + u * 1.5f, text)
+        } else {
+            text.color = if (afford) Palette.CRYSTAL else Palette.TEXT_DIM
+            text.textSize = u * 5.4f
+            canvas.drawText(up.cost(lvl).toString(), rect.right - u * 4f, rect.centerY() + u * 1f, text)
+            textThin.textAlign = Paint.Align.RIGHT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 2.8f
+            canvas.drawText("cristal", rect.right - u * 4f, rect.centerY() + u * 5f, textThin)
+        }
     }
 
     private fun drawBigButton(canvas: Canvas, rect: RectF, label: String, color: Int, pulse: Float) {
