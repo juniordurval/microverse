@@ -365,8 +365,8 @@ class Renderer {
         path.addCircle(x, y, r, Path.Direction.CW)
         canvas.clipPath(path)
 
-        if (stage == Stage.ASTEROIDE || stage == Stage.PROTOPLANETA) {
-            paint.color = Color.argb(70, 0, 0, 0)
+        if (stage == Stage.ASTEROIDE) {
+            paint.color = Color.argb(80, 0, 0, 0)
             for (i in skin.craterX.indices) {
                 canvas.drawCircle(
                     x + skin.craterX[i] * r, y + skin.craterY[i] * r, skin.craterR[i] * r, paint
@@ -382,6 +382,10 @@ class Renderer {
                     x + skin.landX[i] * r, y + skin.landY[i] * r, skin.landR[i] * r, paint
                 )
             }
+            // Casquetes polares: hacen que se lea como planeta y no como roca
+            paint.color = Color.argb(205, 232, 242, 255)
+            canvas.drawCircle(x, y - r * 0.94f, r * 0.42f, paint)
+            canvas.drawCircle(x, y + r * 0.96f, r * 0.36f, paint)
         }
 
         if (stage.ordinal >= Stage.PLANETA_VIVO.ordinal) {

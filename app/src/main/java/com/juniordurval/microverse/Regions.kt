@@ -79,6 +79,12 @@ object Regions {
         )
     )
 
+    fun indexForLevel(level: Int): Int {
+        var idx = 0
+        for (i in ALL.indices) if (level >= ALL[i].minLevel) idx = i
+        return idx
+    }
+
     fun forLevel(level: Int): Region {
         var found = ALL[0]
         for (r in ALL) if (level >= r.minLevel) found = r

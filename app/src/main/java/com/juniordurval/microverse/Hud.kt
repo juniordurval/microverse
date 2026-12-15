@@ -5,6 +5,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -28,8 +31,12 @@ class Hud {
     val retryRect = RectF()
     val menuRect = RectF()
     val soundRect = RectF()
+    val recordsRect = RectF()
     val shopBackRect = RectF()
+    val recordsBackRect = RectF()
     val shopRows = Array(Upgrade.values().size) { RectF() }
+    val recordRows = Array(Prefs.MAX_RECORDS) { RectF() }
+    private val dateFmt = SimpleDateFormat("d MMM  HH:mm", Locale.getDefault())
 
     private var w = 0f
     private var h = 0f
@@ -50,10 +57,24 @@ class Hud {
         shieldRect.set(bx - bs - u * 4f, by, bx - u * 4f, by + bs)
 
         val pw = u * 56f
-        val ph = u * 15f
-        playRect.set((w - pw) / 2f, h * 0.56f, (w + pw) / 2f, h * 0.56f + ph)
-        val uy = h * 0.56f + ph + u * 5f
-        upgradesRect.set((w - pw) / 2f, uy, (w + pw) / 2f, uy + ph)
+        val ph = u * 14f
+        val ph2 = u * 11f
+        val py0 = h * 0.52f
+        playRect.set((w - pw) / 2f, py0, (w + pw) / 2f, py0 + ph)
+        val uy = py0 + ph + u * 4f
+        upgradesRect.set((w - pw) / 2f, uy, (w + pw) / 2f, uy + ph2)
+        val ry = uy + ph2 + u * 3f
+        recordsRect.set((w - pw) / 2f, ry, (w + pw) / 2f, ry + ph2)
+
+        val recTop = top + u * 22f
+        val recH = (h * 0.78f - recTop) / recordRows.size
+        for (i in recordRows.indices) {
+            recordRows[i].set(
+                u * 5f, recTop + recH * i + u * 1f,
+                w - u * 5f, recTop + recH * (i + 1) - u * 1f
+            )
+        }
+        recordsBackRect.set((w - u * 36f) / 2f, h * 0.84f, (w + u * 36f) / 2f, h * 0.84f + u * 12f)
 
         val rowTop = top + u * 26f
         val rowH = (h * 0.80f - rowTop) / shopRows.size
@@ -130,6 +151,25 @@ class Hud {
         // Botones
         drawActionButton(canvas, boostRect, "IMPULSO", g.boostReady, g.boostTime > 0f, Palette.ENERGY)
         drawActionButton(canvas, shieldRect, "ESCUDO", g.shieldReady, g.shieldTime > 0f, Palette.WATER)
+
+        // Combo
+        if (g.combo >= 5) {
+            val mult = g.comboMultiplier
+            text.textAlign = Paint.Align.CENTER
+            text.color = if (mult > 1) Palette.ENERGY else Palette.TEXT
+            text.textSize = if (mult > 1) u * 9f else u * 6f
+            canvas.drawText("x$mult", w / 2f, chipY + u * 20f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.2f
+            canvas.drawText("${g.combo} seguidos", w / 2f, chipY + u * 24.5f, textThin)
+            // Barra de tiempo del combo
+            val cw = u * 22f
+            r.set(w / 2f - cw / 2f, chipY + u * 26.5f, w / 2f - cw / 2f + cw * g.comboFraction, chipY + u * 27.5f)
+            fill.shader = null
+            fill.color = Palette.ENERGY
+            canvas.drawRoundRect(r, u * 0.5f, u * 0.5f, fill)
+        }
 
         // Avisos
         if (g.stageBanner > 0f) {
@@ -224,6 +264,7 @@ class Hud {
         val pulse = 0.85f + 0.15f * sin(time * 2.6f)
         drawBigButton(canvas, playRect, "JUGAR", Palette.CRYSTAL, pulse)
         drawBigButton(canvas, upgradesRect, "MEJORAS", Palette.WATER, 1f)
+        drawBigButton(canvas, recordsRect, "REGISTROS", Palette.LIFE, 1f)
 
         if (prefs.crystalBank > 0) {
             text.textAlign = Paint.Align.CENTER
@@ -234,55 +275,132 @@ class Hud {
 
         textThin.textSize = u * 3.6f
         textThin.color = Palette.TEXT_DIM
-        canvas.drawText("Arrastra el dedo para mover tu planeta", w / 2f, h * 0.80f, textThin)
-        canvas.drawText("Absorbe lo mas pequeno. Esquiva lo mas grande.", w / 2f, h * 0.835f, textThin)
+        canvas.drawText("Arrastra el dedo para mover tu planeta", w / 2f, h * 0.86f, textThin)
+        canvas.drawText("Absorbe lo mas pequeno. Esquiva lo mas grande.", w / 2f, h * 0.895f, textThin)
 
         drawSoundToggle(canvas, prefs)
     }
 
     fun drawDead(canvas: Canvas, g: Game, prefs: Prefs) {
         fill.shader = null
-        fill.color = Color.argb(185, 10, 4, 12)
+        fill.color = Color.argb(195, 10, 4, 12)
         canvas.drawRect(0f, 0f, w, h, fill)
 
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.DANGER
-        text.textSize = u * 9f
-        canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.26f, text)
-
-        text.color = Palette.TEXT
-        text.textSize = u * 12f
-        canvas.drawText(formatScore(g.score), w / 2f, h * 0.36f, text)
+        text.textSize = u * 8.5f
+        canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.22f, text)
 
         textThin.textAlign = Paint.Align.CENTER
         textThin.color = Palette.TEXT_DIM
         textThin.textSize = u * 4f
-        canvas.drawText("puntos", w / 2f, h * 0.395f, textThin)
+        canvas.drawText(g.deathCause, w / 2f, h * 0.262f, textThin)
 
-        textThin.textSize = u * 4.2f
-        textThin.color = Palette.TEXT
-        canvas.drawText(
-            "Nivel ${g.level}  ·  ${g.stage.title}",
-            w / 2f, h * 0.455f, textThin
-        )
-        textThin.color = Palette.TEXT_DIM
+        text.color = Palette.TEXT
+        text.textSize = u * 12f
+        canvas.drawText(formatScore(g.score), w / 2f, h * 0.345f, text)
         textThin.textSize = u * 3.8f
+        canvas.drawText("puntos", w / 2f, h * 0.378f, textThin)
+
+        // Lo mas lejos que llego el planeta, no el nivel al morir
+        text.textSize = u * 5.2f
+        text.color = Palette.TEXT
+        canvas.drawText("Nivel ${g.maxLevel}  ·  ${g.maxStage.title}", w / 2f, h * 0.435f, text)
+
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.6f
         canvas.drawText(
-            "Agua ${g.water}   Energia ${g.energy}   Vida ${g.life}   Cristal ${g.crystal}",
-            w / 2f, h * 0.495f, textThin
+            "Agua ${g.water}    Energia ${g.energy}    Vida ${g.life}",
+            w / 2f, h * 0.472f, textThin
         )
+        canvas.drawText("Mejor combo  x${g.comboMultiplier}  ·  ${g.bestCombo} seguidos", w / 2f, h * 0.505f, textThin)
+
+        text.color = Palette.CRYSTAL
+        text.textSize = u * 4.6f
+        canvas.drawText("+${g.crystal} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, h * 0.548f, text)
 
         if (prefs.lastScoreWasRecord) {
             text.color = Palette.ENERGY
-            text.textSize = u * 5f
-            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.545f, text)
+            text.textSize = u * 4.6f
+            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.585f, text)
         } else {
             textThin.color = Palette.TEXT_DIM
-            canvas.drawText("Record  ${formatScore(prefs.bestScore)}", w / 2f, h * 0.545f, textThin)
+            canvas.drawText("Record  ${formatScore(prefs.bestScore)}", w / 2f, h * 0.585f, textThin)
         }
 
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)
         drawBigButton(canvas, menuRect, "MENU", Color.argb(140, 160, 165, 190), 1f)
+    }
+
+    // ------------------------------------------------------------------
+
+    fun drawRecords(canvas: Canvas, prefs: Prefs) {
+        fill.shader = null
+        fill.color = Color.argb(228, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 7.5f
+        canvas.drawText("REGISTROS", u * 5f, top + u * 10f, text)
+
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("Tus ultimas ${Prefs.MAX_RECORDS} partidas", u * 5f, top + u * 15f, textThin)
+
+        textThin.textAlign = Paint.Align.RIGHT
+        canvas.drawText("Nivel maximo ${prefs.bestLevel}  ·  ${prefs.runs} partidas", w - u * 5f, top + u * 15f, textThin)
+        text.textAlign = Paint.Align.RIGHT
+        text.color = Palette.ENERGY
+        text.textSize = u * 6f
+        canvas.drawText(formatScore(prefs.bestScore), w - u * 5f, top + u * 10f, text)
+
+        val list = prefs.records()
+        if (list.isEmpty()) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 4.2f
+            canvas.drawText("Todavia no hay partidas guardadas.", w / 2f, h * 0.42f, textThin)
+            canvas.drawText("Juega una y aparecera aqui.", w / 2f, h * 0.46f, textThin)
+        } else {
+            for (i in list.indices) {
+                if (i >= recordRows.size) break
+                drawRecordRow(canvas, recordRows[i], i, list[i])
+            }
+        }
+
+        drawBigButton(canvas, recordsBackRect, "VOLVER", Color.argb(150, 160, 165, 190), 1f)
+    }
+
+    private fun drawRecordRow(canvas: Canvas, rect: RectF, index: Int, rec: RunRecord) {
+        fill.shader = null
+        fill.color = if (index == 0) Color.argb(120, 24, 20, 48) else Color.argb(100, 16, 20, 36)
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, fill)
+        stroke.shader = null
+        stroke.color = if (index == 0) Palette.CRYSTAL else Color.argb(50, 140, 145, 170)
+        stroke.strokeWidth = u * 0.4f
+        canvas.drawRoundRect(rect, u * 3f, u * 3f, stroke)
+
+        val lx = rect.left + u * 4f
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 5.4f
+        canvas.drawText(formatScore(rec.score), lx, rect.centerY() - u * 0.5f, text)
+
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.2f
+        canvas.drawText(dateFmt.format(Date(rec.whenMillis)), lx, rect.centerY() + u * 4.5f, textThin)
+
+        text.textAlign = Paint.Align.RIGHT
+        text.color = Palette.WATER
+        text.textSize = u * 4.6f
+        canvas.drawText("Nivel ${rec.level}", rect.right - u * 4f, rect.centerY() - u * 0.5f, text)
+
+        textThin.textAlign = Paint.Align.RIGHT
+        textThin.color = Palette.TEXT_DIM
+        canvas.drawText("${rec.stage}  ·  ${rec.crystal} cristal", rect.right - u * 4f, rect.centerY() + u * 4.5f, textThin)
     }
 
     fun drawShop(canvas: Canvas, prefs: Prefs) {

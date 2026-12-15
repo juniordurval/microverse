@@ -3,7 +3,20 @@ package com.juniordurval.microverse
 import android.content.Context
 import android.content.SharedPreferences
 
+/** Una partida guardada en el historial personal. */
+class RunRecord(
+    val score: Long,
+    val level: Int,
+    val stage: String,
+    val crystal: Int,
+    val whenMillis: Long
+)
+
 class Prefs(context: Context) {
+
+    companion object {
+        const val MAX_RECORDS = 5
+    }
 
     private val sp: SharedPreferences =
         context.getSharedPreferences("microverse", Context.MODE_PRIVATE)
@@ -48,6 +61,48 @@ class Prefs(context: Context) {
         if (amount <= 0) return
         crystalBank += amount
         totalCrystal += amount
+    }
+
+    // ------------------------------------------------------------------
+    // Historial: solo las ultimas 5 partidas, las viejas se descartan
+    // ------------------------------------------------------------------
+
+    fun records(): List<RunRecord> {
+        val raw = sp.getString("records", "") ?: ""
+        if (raw.isEmpty()) return emptyList()
+        val out = ArrayList<RunRecord>()
+        for (chunk in raw.split(";")) {
+            if (chunk.isEmpty()) continue
+            val f = chunk.split("|")
+            if (f.size < 5) continue
+            out.add(
+                RunRecord(
+                    f[0].toLongOrNull() ?: 0L,
+                    f[1].toIntOrNull() ?: 1,
+                    f[2],
+                    f[3].toIntOrNull() ?: 0,
+                    f[4].toLongOrNull() ?: 0L
+                )
+            )
+        }
+        return out
+    }
+
+    fun addRecord(r: RunRecord) {
+        val list = ArrayList<RunRecord>()
+        list.add(r)
+        list.addAll(records())
+        while (list.size > MAX_RECORDS) list.removeAt(list.size - 1)
+        val sb = StringBuilder()
+        for (x in list) {
+            if (sb.isNotEmpty()) sb.append(";")
+            sb.append(x.score).append("|")
+                .append(x.level).append("|")
+                .append(x.stage.replace("|", " ").replace(";", " ")).append("|")
+                .append(x.crystal).append("|")
+                .append(x.whenMillis)
+        }
+        sp.edit().putString("records", sb.toString()).apply()
     }
 
     fun upgradeLevel(u: Upgrade): Int = sp.getInt("up_" + u.id, 0)

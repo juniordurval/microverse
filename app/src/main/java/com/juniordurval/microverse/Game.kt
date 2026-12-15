@@ -11,7 +11,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Phase { MENU, SHOP, PLAYING, DEAD }
+enum class Phase { MENU, SHOP, RECORDS, PLAYING, DEAD }
 
 class Particle {
     @JvmField var x = 0f
@@ -87,6 +87,24 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     private var eventTimer = 18f
     private var spawnAccum = 0f
 
+    // --- Combo ---
+    var combo = 0; private set
+    var bestCombo = 0; private set
+    private var comboTimer = 0f
+    val comboMultiplier: Int
+        get() = when {
+            combo >= 50 -> 8
+            combo >= 25 -> 4
+            combo >= 10 -> 2
+            else -> 1
+        }
+    val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
+
+    // --- Muerte ---
+    var deathCause: String = ""; private set
+    private var lastDamageAt = -99f
+    private var lastHitKind: Kind? = null
+
     // --- Mejoras permanentes ---
     private var gravBonus = 1f
     private var speedBonus = 1f
@@ -119,14 +137,20 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     val gravityRadius: Float
         get() = planetRadius * (1.75f + min(level, 60) * 0.03f) * gravBonus
 
-    val level: Int
-        get() {
-            if (mass <= MASS_BASE) return 1
-            return 1 + (ln(mass / MASS_BASE) / ln(LEVEL_FACTOR)).toInt()
-        }
+    fun levelFor(m: Float): Int {
+        if (m <= MASS_BASE) return 1
+        return 1 + (ln(m / MASS_BASE) / ln(LEVEL_FACTOR)).toInt()
+    }
+
+    val level: Int get() = levelFor(mass)
+
+    /** Lo mas lejos que llego el planeta en esta partida. */
+    val maxLevel: Int get() = levelFor(peakMass)
+    val maxStage: Stage get() = Stage.forLevel(maxLevel)
 
     val stage: Stage get() = Stage.forLevel(level)
     val region: Region get() = Regions.forLevel(level)
+    val regionIndex: Int get() = Regions.indexForLevel(level)
 
     /** Progreso 0..1 dentro del nivel actual. */
     val levelProgress: Float
@@ -162,6 +186,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         rnd = Random(System.nanoTime())
         skin.regenerate(rnd)
         eventTimer = 18f
+        combo = 0; bestCombo = 0; comboTimer = 0f
+        deathCause = ""; lastDamageAt = -99f; lastHitKind = null
         camX = 0f; camY = 0f
         scale = 1f
         touching = false
@@ -179,6 +205,14 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     fun shopBack() {
         if (phase == Phase.SHOP) phase = Phase.MENU
+    }
+
+    fun toRecords() {
+        if (phase == Phase.MENU) phase = Phase.RECORDS
+    }
+
+    fun recordsBack() {
+        if (phase == Phase.RECORDS) phase = Phase.MENU
     }
 
     /** Universo decorativo que se ve detras del menu principal. */
@@ -248,6 +282,18 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
         runTime += dt
         if (mass > peakMass) peakMass = mass
+
+        // Entropia: el universo te desgasta. Si dejas de comer, encoges.
+        if (runTime > 5f) {
+            val decay = (0.010f + regionIndex * 0.005f) * (1f + runTime / 180f)
+            mass -= mass * decay * dt
+        }
+
+        if (comboTimer > 0f) {
+            comboTimer -= dt
+            if (comboTimer <= 0f) combo = 0
+        }
+
         if (invuln > 0f) invuln -= dt
         if (shieldTime > 0f) shieldTime -= dt
         if (boostTime > 0f) boostTime -= dt
@@ -350,15 +396,15 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
                     }
                 }
             } else if (e.kind == Kind.STAR && !absorbable(e)) {
-                // Una estrella demasiado grande irradia energia en vez de absorberse.
-                if (dist < e.radius * 2.6f) {
-                    if (rnd.nextFloat() < dt * 3.2f) {
+                // Irradia energia solo en su corona: acercarse de mas quema.
+                if (dist > e.radius * 1.2f && dist < e.radius * 2.8f) {
+                    if (rnd.nextFloat() < dt * 2.4f) {
                         energy += 1
                         score += 4
                         emit(e.x, e.y, Palette.ENERGY, 2, 60f)
                     }
                 }
-                if (dist < pr + e.radius * 0.6f) impact(e, 0.1f)
+                if (dist < pr + e.radius * 0.55f) impact(e, 0.2f)
             } else if (e.hazard) {
                 if (dist < pr + e.radius * 0.7f) {
                     impact(e, 0.14f)
@@ -415,7 +461,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             Kind.ASTEROID -> emit(e.x, e.y, Palette.ROCK, 12, 170f)
             else -> emit(e.x, e.y, Palette.DUST, 5, 110f)
         }
-        score += (e.mass * 120f).toLong() + 2
+        combo++
+        if (combo > bestCombo) bestCombo = combo
+        comboTimer = 4.5f
+        score += ((e.mass * 120f).toLong() + 2) * comboMultiplier
         sfx.absorb(e.kind)
         if (level > before) onLevelUp(before)
     }
@@ -445,7 +494,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
         invuln = 1.25f
         shake = 1f
-        mass *= (1f - severity)
+        combo = 0
+        comboTimer = 0f
+        lastDamageAt = runTime
+        lastHitKind = e.kind
+        val scaled = (severity * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.45f)
+        mass *= (1f - scaled)
         score = max(0L, score - 25L)
         emit(px, py, Palette.DANGER, 24, 260f)
         sfx.impact()
@@ -461,9 +515,21 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             return
         }
         phase = Phase.DEAD
+        deathCause = if (runTime - lastDamageAt > 1.5f) {
+            "Te consumio la entropia"
+        } else when (lastHitKind) {
+            Kind.METEOR -> "Te destrozo un meteorito"
+            Kind.BLACKHOLE -> "Te trago un agujero negro"
+            Kind.STAR -> "Te calcino una estrella"
+            Kind.ASTEROID -> "Chocaste con un asteroide mayor"
+            else -> "Tu planeta se desintegro"
+        }
         emit(px, py, Palette.DANGER, 60, 380f)
         sfx.death()
-        prefs.submit(score, level, crystal)
+        prefs.submit(score, maxLevel, crystal)
+        prefs.addRecord(
+            RunRecord(score, maxLevel, maxStage.title, crystal, System.currentTimeMillis())
+        )
     }
 
     /** Segunda oportunidad: recupera parte de la masa alcanzada y limpia el peligro. */
@@ -511,23 +577,26 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
     }
 
+    /** Lanza el objeto hacia donde ESTARA el jugador, no hacia donde esta. */
+    private fun launchAt(e: Entity, speed: Float, spread: Float) {
+        val d = hypot(px - e.x, py - e.y)
+        val t = (d / speed).coerceAtMost(4.5f)
+        val tx = px + pvx * t * 0.85f
+        val ty = py + pvy * t * 0.85f
+        val ang = kotlin.math.atan2(ty - e.y, tx - e.x) + (rnd.nextFloat() - 0.5f) * spread
+        e.vx = cos(ang) * speed
+        e.vy = sin(ang) * speed
+    }
+
     private fun spawnAt(x: Float, y: Float, r: Region, initial: Boolean) {
         var kind = Spawner.pickKind(r, rnd)
-        if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE)) kind = Kind.DUST
+        if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE || kind == Kind.STAR)) {
+            kind = Kind.DUST
+        }
         val e = Spawner.create(kind, x, y, planetRadius, rnd)
         when (kind) {
-            Kind.METEOR -> {
-                val ang = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.7f
-                val sp = (260f + planetRadius * 2.2f)
-                e.vx = cos(ang) * sp
-                e.vy = sin(ang) * sp
-            }
-            Kind.COMET -> {
-                val ang = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.5f
-                val sp = 200f + planetRadius
-                e.vx = cos(ang) * sp
-                e.vy = sin(ang) * sp
-            }
+            Kind.METEOR -> launchAt(e, 270f + planetRadius * 2.4f, 0.16f)
+            Kind.COMET -> launchAt(e, 200f + planetRadius, 0.5f)
             Kind.ASTEROID -> {
                 e.vx = (rnd.nextFloat() - 0.5f) * 44f
                 e.vy = (rnd.nextFloat() - 0.5f) * 44f
@@ -571,10 +640,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             val x = camX + cos(a) * d
             val y = camY + sin(a) * d
             val e = Spawner.create(Kind.METEOR, x, y, planetRadius, rnd)
-            val toward = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.4f
-            val sp = 300f + planetRadius * 2.4f
-            e.vx = cos(toward) * sp
-            e.vy = sin(toward) * sp
+            launchAt(e, 310f + planetRadius * 2.6f, 0.22f)
             if (entities.size < MAX_ENTITIES) entities.add(e)
         }
     }

@@ -81,6 +81,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         return when (game.phase) {
             Phase.PLAYING, Phase.DEAD -> { game.toMenu(); true }
             Phase.SHOP -> { game.shopBack(); true }
+            Phase.RECORDS -> { game.recordsBack(); true }
             else -> false
         }
     }
@@ -136,6 +137,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 Phase.PLAYING -> hud.drawPlaying(canvas, game)
                 Phase.MENU -> hud.drawMenu(canvas, game, prefs)
                 Phase.SHOP -> hud.drawShop(canvas, prefs)
+                Phase.RECORDS -> hud.drawRecords(canvas, prefs)
                 Phase.DEAD -> {
                     hud.drawPlaying(canvas, game)
                     hud.drawDead(canvas, game, prefs)
@@ -164,9 +166,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     when {
                         hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
                         hud.upgradesRect.contains(x, y) -> game.toShop()
+                        hud.recordsRect.contains(x, y) -> game.toRecords()
                         else -> game.start()
                     }
                 }
+                return true
+            }
+            Phase.RECORDS -> {
+                if (action == MotionEvent.ACTION_DOWN) game.recordsBack()
                 return true
             }
             Phase.SHOP -> {
