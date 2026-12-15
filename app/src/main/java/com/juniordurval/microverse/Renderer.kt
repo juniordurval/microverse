@@ -1,0 +1,563 @@
+package com.juniordurval.microverse
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+
+class Renderer {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val path = Path()
+    private val oval = RectF()
+
+    // --- Fondo ---
+    private var bg: Bitmap? = null
+    private var bgRegion = ""
+    private var bgW = 0
+    private var bgH = 0
+
+    // --- Campo de estrellas ---
+    private var starX = FloatArray(0)
+    private var starY = FloatArray(0)
+    private var starS = FloatArray(0)
+    private var starA = FloatArray(0)
+
+    // --- Cache del planeta ---
+    private var bodyShader: RadialGradient? = null
+    private var bodyShaderRadius = 0f
+    private var bodyShaderStage: Stage? = null
+    private var haloShader: RadialGradient? = null
+    private var haloRadius = 0f
+
+    private val polyR = Array(6) { i ->
+        val r = Random(1000 + i)
+        FloatArray(10) { 0.74f + r.nextFloat() * 0.34f }
+    }
+
+    private var time = 0f
+
+    fun buildStars(w: Int, h: Int) {
+        val rnd = Random(4242)
+        val n = 220
+        starX = FloatArray(n); starY = FloatArray(n)
+        starS = FloatArray(n); starA = FloatArray(n)
+        for (i in 0 until n) {
+            starX[i] = rnd.nextFloat() * w
+            starY[i] = rnd.nextFloat() * h
+            starS[i] = 0.7f + rnd.nextFloat() * 1.9f
+            starA[i] = 0.25f + rnd.nextFloat() * 0.75f
+        }
+    }
+
+    private fun buildBackground(w: Int, h: Int, region: Region) {
+        bg?.recycle()
+        val bw = max(1, w / 2)
+        val bh = max(1, h / 2)
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.RGB_565)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(
+            0f, 0f, 0f, bh.toFloat(),
+            region.skyTop, region.skyBottom, Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), p)
+        p.shader = null
+
+        val rnd = Random(region.name.hashCode().toLong())
+        repeat(7) {
+            val cx = rnd.nextFloat() * bw
+            val cy = rnd.nextFloat() * bh
+            val r = (0.22f + rnd.nextFloat() * 0.42f) * bw
+            p.shader = RadialGradient(
+                cx, cy, r,
+                region.nebula, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            )
+            c.drawCircle(cx, cy, r, p)
+        }
+        p.shader = null
+        bg = bmp
+        bgRegion = region.name
+        bgW = w
+        bgH = h
+    }
+
+    fun drawBackground(canvas: Canvas, g: Game) {
+        val w = canvas.width
+        val h = canvas.height
+        val region = g.region
+        if (bg == null || bgRegion != region.name || bgW != w || bgH != h) {
+            buildBackground(w, h, region)
+        }
+        if (starX.isEmpty()) buildStars(w, h)
+
+        bg?.let {
+            oval.set(0f, 0f, w.toFloat(), h.toFloat())
+            canvas.drawBitmap(it, null, oval, null)
+        }
+
+        // Estrellas con desplazamiento de paralaje respecto a la camara.
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        val offX = -g.camX * 0.06f
+        val offY = -g.camY * 0.06f
+        val density = region.starDensity
+        val count = (starX.size * density).toInt().coerceIn(20, starX.size)
+        for (i in 0 until count) {
+            val sx = wrap(starX[i] + offX, w.toFloat())
+            val sy = wrap(starY[i] + offY, h.toFloat())
+            val tw = 0.75f + 0.25f * sin(time * 1.6f + i)
+            paint.color = Color.argb((starA[i] * 210 * tw).toInt().coerceIn(0, 255), 255, 255, 255)
+            canvas.drawCircle(sx, sy, starS[i], paint)
+        }
+    }
+
+    private fun wrap(v: Float, m: Float): Float {
+        val r = v - m * floor(v / m)
+        return if (r < 0) r + m else r
+    }
+
+    fun tick(dt: Float) { time += dt }
+
+    // ------------------------------------------------------------------
+    // Objetos del universo
+    // ------------------------------------------------------------------
+
+    fun drawEntities(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val s = g.scale
+        val w = canvas.width.toFloat()
+        val h = canvas.height.toFloat()
+
+        for (e in g.entities) {
+            val x = (e.x - g.camX) * s + cx
+            val y = (e.y - g.camY) * s + cy
+            val r = e.radius * s
+            if (x < -r * 4 - 60 || x > w + r * 4 + 60 || y < -r * 4 - 60 || y > h + r * 4 + 60) continue
+            when (e.kind) {
+                Kind.DUST -> drawDust(canvas, x, y, r)
+                Kind.WATER -> drawGem(canvas, x, y, r, Palette.WATER, e)
+                Kind.ENERGY -> drawGem(canvas, x, y, r, Palette.ENERGY, e)
+                Kind.LIFE -> drawGem(canvas, x, y, r, Palette.LIFE, e)
+                Kind.CRYSTAL -> drawGem(canvas, x, y, r, Palette.CRYSTAL, e)
+                Kind.ASTEROID -> drawRock(canvas, x, y, r, e, Palette.ROCK, false)
+                Kind.METEOR -> drawMeteor(canvas, x, y, r, e, s)
+                Kind.COMET -> drawComet(canvas, x, y, r, e, s)
+                Kind.STAR -> drawStar(canvas, x, y, r)
+                Kind.BLACKHOLE -> drawBlackHole(canvas, x, y, r)
+                Kind.CHEST -> drawChest(canvas, x, y, r, e)
+            }
+        }
+    }
+
+    private fun drawDust(canvas: Canvas, x: Float, y: Float, r: Float) {
+        paint.shader = null
+        paint.color = Color.argb(190, 205, 202, 220)
+        canvas.drawCircle(x, y, max(1f, r), paint)
+    }
+
+    private fun drawGem(canvas: Canvas, x: Float, y: Float, r: Float, color: Int, e: Entity) {
+        val pulse = 1f + 0.16f * sin(time * 3.4f + e.seed.toFloat())
+        val rr = max(1.4f, r * pulse)
+        paint.shader = null
+        paint.color = Color.argb(60, Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawCircle(x, y, rr * 2.3f, paint)
+        paint.color = Color.argb(110, Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawCircle(x, y, rr * 1.5f, paint)
+        paint.color = color
+        canvas.drawCircle(x, y, rr, paint)
+        paint.color = Color.argb(220, 255, 255, 255)
+        canvas.drawCircle(x - rr * 0.3f, y - rr * 0.32f, max(0.6f, rr * 0.3f), paint)
+    }
+
+    private fun drawRock(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity, base: Int, hot: Boolean) {
+        val variant = polyR[((e.seed ushr 3) and 0x7FFFFFFF) % polyR.size]
+        path.reset()
+        val n = variant.size
+        for (i in 0 until n) {
+            val a = e.spin + i * (6.2832f / n)
+            val rr = r * variant[i]
+            val px = x + cos(a) * rr
+            val py = y + sin(a) * rr
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        paint.shader = null
+        paint.color = base
+        canvas.drawPath(path, paint)
+        // Sombreado lateral para dar volumen.
+        paint.color = Color.argb(70, 0, 0, 0)
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawCircle(x + r * 0.5f, y + r * 0.55f, r * 1.05f, paint)
+        canvas.restore()
+        if (hot) {
+            paint.color = Color.argb(150, 255, 140, 60)
+            canvas.drawCircle(x - r * 0.2f, y - r * 0.25f, r * 0.4f, paint)
+        }
+    }
+
+    private fun drawMeteor(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity, s: Float) {
+        val sp = hypot(e.vx, e.vy).coerceAtLeast(1f)
+        val ux = -e.vx / sp
+        val uy = -e.vy / sp
+        paint.shader = null
+        for (i in 6 downTo 1) {
+            val t = i / 6f
+            val d = r * 1.3f * i
+            paint.color = Color.argb((70 * (1f - t)).toInt() + 20, 255, (150 - i * 12).coerceAtLeast(40), 50)
+            canvas.drawCircle(x + ux * d, y + uy * d, r * (1f - t * 0.6f), paint)
+        }
+        drawRock(canvas, x, y, r, e, Color.rgb(96, 74, 66), true)
+        strokePaint.shader = null
+        strokePaint.color = Color.argb(180, 255, 120, 60)
+        strokePaint.strokeWidth = max(1f, r * 0.14f)
+        canvas.drawCircle(x, y, r * 1.08f, strokePaint)
+    }
+
+    private fun drawComet(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity, s: Float) {
+        val sp = hypot(e.vx, e.vy).coerceAtLeast(1f)
+        val ux = -e.vx / sp
+        val uy = -e.vy / sp
+        paint.shader = null
+        for (i in 10 downTo 1) {
+            val t = i / 10f
+            paint.color = Color.argb((90 * (1f - t)).toInt() + 12, 150, 225, 255)
+            canvas.drawCircle(x + ux * r * 2.2f * i, y + uy * r * 2.2f * i, r * (1.05f - t * 0.75f), paint)
+        }
+        paint.color = Color.argb(90, 170, 235, 255)
+        canvas.drawCircle(x, y, r * 2.1f, paint)
+        paint.color = Palette.COMET
+        canvas.drawCircle(x, y, r, paint)
+        paint.color = Color.WHITE
+        canvas.drawCircle(x, y, r * 0.5f, paint)
+    }
+
+    private fun drawStar(canvas: Canvas, x: Float, y: Float, r: Float) {
+        paint.shader = RadialGradient(
+            x, y, r * 2.6f,
+            intArrayOf(
+                Color.argb(230, 255, 240, 190),
+                Color.argb(130, 255, 190, 90),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0.22f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, r * 2.6f, paint)
+        paint.shader = null
+        paint.color = Color.argb(255, 255, 250, 225)
+        canvas.drawCircle(x, y, r * 0.72f, paint)
+        // Corona
+        strokePaint.shader = null
+        strokePaint.color = Color.argb(70, 255, 220, 150)
+        strokePaint.strokeWidth = max(1f, r * 0.08f)
+        val puls = r * (1.05f + 0.05f * sin(time * 2.2f))
+        canvas.drawCircle(x, y, puls, strokePaint)
+    }
+
+    private fun drawBlackHole(canvas: Canvas, x: Float, y: Float, r: Float) {
+        paint.shader = RadialGradient(
+            x, y, r * 3.2f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(120, 120, 60, 190), Color.TRANSPARENT),
+            floatArrayOf(0.32f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, r * 3.2f, paint)
+        paint.shader = null
+        // Anillos de distorsion
+        strokePaint.shader = null
+        for (i in 1..3) {
+            strokePaint.color = Color.argb(60 - i * 14, 190, 140, 255)
+            strokePaint.strokeWidth = max(1f, r * 0.06f)
+            canvas.drawCircle(x, y, r * (1f + i * 0.35f), strokePaint)
+        }
+        // Disco de acrecion
+        canvas.save()
+        canvas.rotate(time * 30f, x, y)
+        oval.set(x - r * 1.75f, y - r * 0.5f, x + r * 1.75f, y + r * 0.5f)
+        strokePaint.color = Color.argb(200, 225, 150, 255)
+        strokePaint.strokeWidth = max(1.5f, r * 0.16f)
+        canvas.drawOval(oval, strokePaint)
+        canvas.restore()
+        paint.color = Color.BLACK
+        canvas.drawCircle(x, y, r * 0.78f, paint)
+    }
+
+    private fun drawChest(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {
+        paint.shader = null
+        paint.color = Color.argb(80, 181, 105, 245)
+        canvas.drawCircle(x, y, r * 2.4f, paint)
+        canvas.save()
+        canvas.rotate(e.spin * 40f, x, y)
+        paint.color = Color.rgb(235, 205, 120)
+        canvas.drawRect(x - r, y - r * 0.75f, x + r, y + r * 0.75f, paint)
+        paint.color = Color.rgb(140, 100, 50)
+        canvas.drawRect(x - r, y - r * 0.12f, x + r, y + r * 0.12f, paint)
+        canvas.restore()
+    }
+
+    // ------------------------------------------------------------------
+    // El planeta
+    // ------------------------------------------------------------------
+
+    fun drawPlanet(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        val x = canvas.width / 2f + ox
+        val y = canvas.height / 2f + oy
+        val r = g.planetRadius * g.scale
+        val stage = g.stage
+        val skin = g.skin
+
+        // Campo gravitacional
+        val gr = g.gravityRadius * g.scale
+        strokePaint.shader = null
+        strokePaint.color = Color.argb(34, 170, 200, 255)
+        strokePaint.strokeWidth = max(1f, r * 0.05f)
+        canvas.drawCircle(x, y, gr, strokePaint)
+        paint.shader = RadialGradient(
+            x, y, gr,
+            intArrayOf(Color.TRANSPARENT, Color.argb(26, 150, 190, 255)),
+            floatArrayOf(0.6f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, gr, paint)
+        paint.shader = null
+
+        // Anillos traseros
+        if (stage == Stage.MUNDO_COSMICO) drawRings(canvas, x, y, r, skin, true)
+
+        // Atmosfera
+        if (stage.ordinal >= Stage.PROTOPLANETA.ordinal) {
+            if (haloShader == null || kotlin.math.abs(haloRadius - r) > r * 0.04f) {
+                haloShader = RadialGradient(
+                    x, y, r * 1.55f,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(90, 120, 190, 255), Color.TRANSPARENT),
+                    floatArrayOf(0.64f, 0.78f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                haloRadius = r
+            }
+            paint.shader = RadialGradient(
+                x, y, r * 1.55f,
+                intArrayOf(Color.TRANSPARENT, Color.argb(80, 120, 190, 255), Color.TRANSPARENT),
+                floatArrayOf(0.64f, 0.8f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(x, y, r * 1.55f, paint)
+            paint.shader = null
+        }
+
+        // Cuerpo
+        val core = coreColor(stage)
+        val surf = surfaceColor(stage)
+        paint.shader = RadialGradient(
+            x - r * 0.34f, y - r * 0.36f, r * 1.5f,
+            intArrayOf(core, surf, darken(surf, 0.5f)),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, r, paint)
+        paint.shader = null
+
+        // Rasgos recortados al disco del planeta
+        canvas.save()
+        path.reset()
+        path.addCircle(x, y, r, Path.Direction.CW)
+        canvas.clipPath(path)
+
+        if (stage == Stage.ASTEROIDE || stage == Stage.PROTOPLANETA) {
+            paint.color = Color.argb(70, 0, 0, 0)
+            for (i in skin.craterX.indices) {
+                canvas.drawCircle(
+                    x + skin.craterX[i] * r, y + skin.craterY[i] * r, skin.craterR[i] * r, paint
+                )
+            }
+        }
+
+        if (stage.ordinal >= Stage.PROTOPLANETA.ordinal) {
+            val land = landColor(stage)
+            paint.color = land
+            for (i in skin.landX.indices) {
+                canvas.drawCircle(
+                    x + skin.landX[i] * r, y + skin.landY[i] * r, skin.landR[i] * r, paint
+                )
+            }
+        }
+
+        if (stage.ordinal >= Stage.PLANETA_VIVO.ordinal) {
+            // Nubes en movimiento
+            paint.color = Color.argb(60, 255, 255, 255)
+            for (i in 0 until 4) {
+                val a = time * 0.22f + i * 1.7f
+                val cxx = x + cos(a) * r * 0.5f
+                val cyy = y + sin(a * 0.7f) * r * 0.42f
+                canvas.drawCircle(cxx, cyy, r * 0.3f, paint)
+                canvas.drawCircle(cxx + r * 0.2f, cyy + r * 0.05f, r * 0.22f, paint)
+            }
+        }
+
+        if (stage.ordinal >= Stage.EVOLUCIONADO.ordinal) {
+            // Luces de ciudades en la cara nocturna
+            paint.color = Color.argb(200, 255, 226, 150)
+            for (i in skin.cityX.indices) {
+                val lx = skin.cityX[i]
+                val ly = skin.cityY[i]
+                if (lx + ly < 0.2f) continue
+                val tw = 0.6f + 0.4f * sin(time * 3f + i * 2.1f)
+                paint.alpha = (190 * tw).toInt().coerceIn(0, 255)
+                canvas.drawCircle(x + lx * r, y + ly * r, max(0.8f, r * 0.022f), paint)
+            }
+            paint.alpha = 255
+        }
+
+        // Terminador: sombra que da sensacion de esfera
+        paint.shader = RadialGradient(
+            x - r * 0.45f, y - r * 0.5f, r * 1.75f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(150, 0, 0, 10)),
+            floatArrayOf(0.4f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, r, paint)
+        paint.shader = null
+        canvas.restore()
+
+        // Brillo especular
+        paint.color = Color.argb(55, 255, 255, 255)
+        canvas.drawCircle(x - r * 0.38f, y - r * 0.4f, r * 0.26f, paint)
+
+        // Anillos frontales
+        if (stage == Stage.MUNDO_COSMICO) drawRings(canvas, x, y, r, skin, false)
+
+        // Lunas
+        if (stage.ordinal >= Stage.EVOLUCIONADO.ordinal) {
+            paint.shader = null
+            for (i in 0 until skin.moonCount) {
+                val a = skin.moonPhase[i] + time * skin.moonSpeed[i]
+                val orb = r * skin.moonOrbit[i]
+                val mx = x + cos(a) * orb
+                val my = y + sin(a) * orb * 0.55f
+                val ms = max(1.2f, r * skin.moonSize[i])
+                paint.color = Color.rgb(205, 205, 215)
+                canvas.drawCircle(mx, my, ms, paint)
+                paint.color = Color.argb(80, 0, 0, 0)
+                canvas.drawCircle(mx + ms * 0.35f, my + ms * 0.3f, ms * 0.85f, paint)
+            }
+        }
+
+        // Escudo
+        if (g.shieldTime > 0f) {
+            val a = (120 + 80 * sin(time * 7f)).toInt().coerceIn(0, 255)
+            strokePaint.shader = null
+            strokePaint.color = Color.argb(a, 120, 210, 255)
+            strokePaint.strokeWidth = max(2f, r * 0.12f)
+            canvas.drawCircle(x, y, r * 1.3f, strokePaint)
+            paint.shader = null
+            paint.color = Color.argb(34, 120, 210, 255)
+            canvas.drawCircle(x, y, r * 1.3f, paint)
+        }
+
+        // Propulsion
+        if (g.boostTime > 0f) {
+            paint.color = Color.argb(140, 255, 200, 90)
+            canvas.drawCircle(x, y, r * 1.18f, paint)
+        }
+
+        // Parpadeo de invulnerabilidad
+        if (g.isInvulnerable) {
+            val a = (70 + 60 * sin(time * 20f)).toInt().coerceIn(0, 255)
+            paint.color = Color.argb(a, 255, 90, 80)
+            canvas.drawCircle(x, y, r * 1.12f, paint)
+        }
+    }
+
+    private fun drawRings(canvas: Canvas, x: Float, y: Float, r: Float, skin: PlanetSkin, back: Boolean) {
+        canvas.save()
+        canvas.rotate(Math.toDegrees(skin.ringTilt.toDouble()).toFloat(), x, y)
+        strokePaint.shader = null
+        for (i in 0 until 3) {
+            val rx = r * (1.6f + i * 0.22f)
+            val ry = rx * 0.3f
+            oval.set(x - rx, y - ry, x + rx, y + ry)
+            strokePaint.color = Color.argb(if (back) 90 else 150, 220, 200, 240)
+            strokePaint.strokeWidth = max(1f, r * 0.07f)
+            if (back) {
+                canvas.drawArc(oval, 180f, 180f, false, strokePaint)
+            } else {
+                canvas.drawArc(oval, 0f, 180f, false, strokePaint)
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun coreColor(stage: Stage): Int = when (stage) {
+        Stage.ASTEROIDE -> Color.rgb(168, 150, 134)
+        Stage.PROTOPLANETA -> Color.rgb(96, 170, 225)
+        Stage.PLANETA_VIVO -> Color.rgb(104, 196, 226)
+        Stage.EVOLUCIONADO -> Color.rgb(118, 206, 220)
+        Stage.MUNDO_COSMICO -> Color.rgb(176, 158, 255)
+    }
+
+    private fun surfaceColor(stage: Stage): Int = when (stage) {
+        Stage.ASTEROIDE -> Color.rgb(112, 98, 88)
+        Stage.PROTOPLANETA -> Color.rgb(36, 96, 168)
+        Stage.PLANETA_VIVO -> Color.rgb(28, 104, 160)
+        Stage.EVOLUCIONADO -> Color.rgb(24, 96, 150)
+        Stage.MUNDO_COSMICO -> Color.rgb(78, 62, 160)
+    }
+
+    private fun landColor(stage: Stage): Int = when (stage) {
+        Stage.PROTOPLANETA -> Color.argb(210, 124, 108, 92)
+        Stage.PLANETA_VIVO -> Color.argb(225, 62, 148, 78)
+        Stage.EVOLUCIONADO -> Color.argb(235, 54, 140, 84)
+        Stage.MUNDO_COSMICO -> Color.argb(225, 120, 180, 150)
+        else -> Color.argb(200, 120, 108, 96)
+    }
+
+    private fun darken(c: Int, f: Float): Int = Color.rgb(
+        (Color.red(c) * f).toInt().coerceIn(0, 255),
+        (Color.green(c) * f).toInt().coerceIn(0, 255),
+        (Color.blue(c) * f).toInt().coerceIn(0, 255)
+    )
+
+    // ------------------------------------------------------------------
+
+    fun drawParticles(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val s = g.scale
+        paint.shader = null
+        for (p in g.particles) {
+            if (!p.alive) continue
+            val t = (p.life / p.maxLife).coerceIn(0f, 1f)
+            val x = (p.x - g.camX) * s + cx
+            val y = (p.y - g.camY) * s + cy
+            paint.color = Color.argb(
+                (t * 230).toInt().coerceIn(0, 255),
+                Color.red(p.color), Color.green(p.color), Color.blue(p.color)
+            )
+            canvas.drawCircle(x, y, max(0.8f, p.size * t * (0.6f + s)), paint)
+        }
+    }
+
+    fun release() {
+        bg?.recycle()
+        bg = null
+    }
+}

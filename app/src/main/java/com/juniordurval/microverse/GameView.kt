@@ -1,0 +1,217 @@
+package com.juniordurval.microverse
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import kotlin.math.max
+
+class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback, Runnable {
+
+    private val prefs = Prefs(context)
+    private val sfx = Sfx(prefs)
+    private val game = Game(prefs, sfx)
+    private val renderer = Renderer()
+    private val hud = Hud()
+
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    private var lastNanos = 0L
+    private var deadAt = 0L
+
+    private var controlPointer = -1
+    private var topInset = 0f
+    private var bottomInset = 0f
+
+    init {
+        holder.addCallback(this)
+        isFocusable = true
+        sfx.prepare()
+    }
+
+    fun setInsets(top: Float, bottom: Float) {
+        topInset = top
+        bottomInset = bottom
+        if (width > 0) hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
+    }
+
+    // ------------------------------------------------------------------
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        resume()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        game.resize(width.toFloat(), height.toFloat())
+        hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
+        renderer.buildStars(width, height)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        pause()
+    }
+
+    fun resume() {
+        if (running) return
+        running = true
+        lastNanos = System.nanoTime()
+        thread = Thread(this, "microverse-loop").also { it.start() }
+    }
+
+    fun pause() {
+        running = false
+        thread?.let {
+            try { it.join(1200) } catch (e: InterruptedException) { }
+        }
+        thread = null
+    }
+
+    fun destroy() {
+        pause()
+        sfx.release()
+        renderer.release()
+    }
+
+    /** @return true si el gesto fue consumido (no cerrar la aplicacion). */
+    fun handleBack(): Boolean {
+        return when (game.phase) {
+            Phase.PLAYING, Phase.DEAD -> { game.toMenu(); true }
+            else -> false
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    override fun run() {
+        while (running) {
+            val now = System.nanoTime()
+            var dt = (now - lastNanos) / 1_000_000_000f
+            lastNanos = now
+            if (dt > 0.1f) dt = 0.1f
+
+            val wasPlaying = game.phase == Phase.PLAYING
+            game.update(dt)
+            if (wasPlaying && game.phase == Phase.DEAD) deadAt = System.currentTimeMillis()
+            renderer.tick(dt)
+            hud.tick(dt)
+
+            drawFrame()
+
+            val elapsed = (System.nanoTime() - now) / 1_000_000L
+            val wait = 16L - elapsed
+            if (wait > 0) {
+                try { Thread.sleep(wait) } catch (e: InterruptedException) { }
+            }
+        }
+    }
+
+    private fun drawFrame() {
+        val h = holder
+        if (!h.surface.isValid) return
+        var canvas: Canvas? = null
+        try {
+            canvas = h.lockCanvas()
+            if (canvas == null) return
+            canvas.drawColor(Color.BLACK)
+            renderer.drawBackground(canvas, game)
+
+            val shakeAmount = game.shakeOffset()
+            var ox = 0f
+            var oy = 0f
+            if (shakeAmount > 0f) {
+                ox = (Math.random().toFloat() - 0.5f) * shakeAmount
+                oy = (Math.random().toFloat() - 0.5f) * shakeAmount
+            }
+
+            renderer.drawEntities(canvas, game, ox, oy)
+            renderer.drawPlanet(canvas, game, ox, oy)
+            renderer.drawParticles(canvas, game, ox, oy)
+
+            when (game.phase) {
+                Phase.PLAYING -> hud.drawPlaying(canvas, game)
+                Phase.MENU -> {
+                    hud.drawPlaying(canvas, game)
+                    hud.drawMenu(canvas, game, prefs)
+                }
+                Phase.DEAD -> {
+                    hud.drawPlaying(canvas, game)
+                    hud.drawDead(canvas, game, prefs)
+                }
+            }
+        } catch (t: Throwable) {
+            // Nunca dejamos que un fallo de dibujo cierre la aplicacion.
+        } finally {
+            if (canvas != null) {
+                try { h.unlockCanvasAndPost(canvas) } catch (t: Throwable) { }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+
+        when (game.phase) {
+            Phase.MENU -> {
+                if (action == MotionEvent.ACTION_DOWN) {
+                    val x = event.x
+                    val y = event.y
+                    if (hud.soundRect.contains(x, y)) {
+                        prefs.soundOn = !prefs.soundOn
+                    } else {
+                        game.start()
+                    }
+                }
+                return true
+            }
+            Phase.DEAD -> {
+                if (action == MotionEvent.ACTION_DOWN &&
+                    System.currentTimeMillis() - deadAt > 600L
+                ) {
+                    val x = event.x
+                    val y = event.y
+                    if (hud.retryRect.contains(x, y)) game.start()
+                    else if (hud.menuRect.contains(x, y)) game.toMenu()
+                }
+                return true
+            }
+            Phase.PLAYING -> { /* se maneja abajo */ }
+        }
+
+        when (action) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = event.actionIndex
+                val id = event.getPointerId(idx)
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                if (hud.boostRect.contains(x, y)) {
+                    game.tryBoost()
+                } else if (hud.shieldRect.contains(x, y)) {
+                    game.tryShield()
+                } else if (controlPointer == -1) {
+                    controlPointer = id
+                    game.onTouchDown(x, y)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (controlPointer != -1) {
+                    val idx = event.findPointerIndex(controlPointer)
+                    if (idx >= 0) game.onTouchMove(event.getX(idx), event.getY(idx))
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                val id = event.getPointerId(event.actionIndex)
+                if (id == controlPointer || action == MotionEvent.ACTION_CANCEL) {
+                    controlPointer = -1
+                    game.onTouchUp()
+                }
+            }
+        }
+        return true
+    }
+}

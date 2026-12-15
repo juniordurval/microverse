@@ -1,0 +1,579 @@
+package com.juniordurval.microverse
+
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.random.Random
+
+enum class Phase { MENU, PLAYING, DEAD }
+
+class Particle {
+    @JvmField var x = 0f
+    @JvmField var y = 0f
+    @JvmField var vx = 0f
+    @JvmField var vy = 0f
+    @JvmField var life = 0f
+    @JvmField var maxLife = 1f
+    @JvmField var size = 2f
+    @JvmField var color = 0
+    @JvmField var alive = false
+}
+
+/**
+ * Nucleo de simulacion de MICROVERSE. No dibuja nada: solo mantiene el estado
+ * del planeta, los objetos del universo y las reglas de absorcion y peligro.
+ */
+class Game(private val prefs: Prefs, private val sfx: Sfx) {
+
+    companion object {
+        const val MASS_START = 2f
+        const val MASS_BASE = 2f
+        const val LEVEL_FACTOR = 1.16f
+        const val MAX_ENTITIES = 160
+        const val MAX_PARTICLES = 320
+    }
+
+    var width = 1080f
+    var height = 1920f
+
+    var phase = Phase.MENU
+        private set
+
+    // --- Planeta ---
+    var px = 0f; private set
+    var py = 0f; private set
+    private var pvx = 0f
+    private var pvy = 0f
+    var mass = MASS_START; private set
+
+    // --- Recursos ---
+    var water = 0; private set
+    var energy = 0; private set
+    var life = 0; private set
+    var crystal = 0; private set
+
+    var score = 0L; private set
+    var runTime = 0f; private set
+
+    // --- Estado defensivo ---
+    private var invuln = 0f
+    var shieldTime = 0f; private set
+    var boostTime = 0f; private set
+    private var boostCooldown = 0f
+
+    var shake = 0f; private set
+    var levelFlash = 0f; private set
+    var lastStage: Stage = Stage.ASTEROIDE; private set
+    var stageBanner = 0f; private set
+
+    // --- Camara ---
+    var camX = 0f; private set
+    var camY = 0f; private set
+    var scale = 1f; private set
+
+    val entities = ArrayList<Entity>(MAX_ENTITIES)
+    val particles = Array(MAX_PARTICLES) { Particle() }
+    private var particleCursor = 0
+
+    val skin = PlanetSkin(Random(1))
+    private var rnd = Random(System.nanoTime())
+
+    private var eventTimer = 18f
+    private var spawnAccum = 0f
+
+    // --- Control ---
+    private var touching = false
+    private var anchorX = 0f
+    private var anchorY = 0f
+    private var dragX = 0f
+    private var dragY = 0f
+
+    val planetRadius: Float
+        get() = 16f * mass.pow(1f / 3f)
+
+    val gravityRadius: Float
+        get() = planetRadius * (1.75f + min(level, 60) * 0.03f)
+
+    val level: Int
+        get() {
+            if (mass <= MASS_BASE) return 1
+            return 1 + (ln(mass / MASS_BASE) / ln(LEVEL_FACTOR)).toInt()
+        }
+
+    val stage: Stage get() = Stage.forLevel(level)
+    val region: Region get() = Regions.forLevel(level)
+
+    /** Progreso 0..1 dentro del nivel actual. */
+    val levelProgress: Float
+        get() {
+            val lo = massForLevel(level)
+            val hi = massForLevel(level + 1)
+            return ((mass - lo) / (hi - lo)).coerceIn(0f, 1f)
+        }
+
+    private fun massForLevel(l: Int): Float = MASS_BASE * LEVEL_FACTOR.pow(l - 1)
+
+    private val maxSpeed: Float get() = 170f + planetRadius * 4.4f
+
+    fun resize(w: Float, h: Float) {
+        width = w
+        height = h
+    }
+
+    fun start() {
+        phase = Phase.PLAYING
+        px = 0f; py = 0f; pvx = 0f; pvy = 0f
+        mass = MASS_START
+        water = 0; energy = 0; life = 0; crystal = 0
+        score = 0L
+        runTime = 0f
+        invuln = 0f; shieldTime = 0f; boostTime = 0f; boostCooldown = 0f
+        shake = 0f; levelFlash = 0f; stageBanner = 0f
+        lastStage = Stage.ASTEROIDE
+        entities.clear()
+        for (p in particles) p.alive = false
+        rnd = Random(System.nanoTime())
+        skin.regenerate(rnd)
+        eventTimer = 18f
+        camX = 0f; camY = 0f
+        scale = 1f
+        touching = false
+        populateInitial()
+    }
+
+    fun toMenu() {
+        phase = Phase.MENU
+    }
+
+    // ------------------------------------------------------------------
+    // Entrada
+    // ------------------------------------------------------------------
+
+    fun onTouchDown(x: Float, y: Float) {
+        touching = true
+        anchorX = x; anchorY = y
+        dragX = x; dragY = y
+    }
+
+    fun onTouchMove(x: Float, y: Float) {
+        dragX = x; dragY = y
+    }
+
+    fun onTouchUp() {
+        touching = false
+    }
+
+    fun tryBoost() {
+        if (phase != Phase.PLAYING) return
+        if (boostCooldown > 0f || boostTime > 0f) return
+        if (energy < 6) return
+        energy -= 6
+        boostTime = 1.5f
+        boostCooldown = 3.2f
+        sfx.boost()
+    }
+
+    fun tryShield() {
+        if (phase != Phase.PLAYING) return
+        if (shieldTime > 0f) return
+        if (energy < 14) return
+        energy -= 14
+        shieldTime = 6f
+        sfx.shield()
+    }
+
+    // ------------------------------------------------------------------
+    // Simulacion
+    // ------------------------------------------------------------------
+
+    fun update(dtRaw: Float) {
+        val dt = dtRaw.coerceAtMost(0.05f)
+
+        if (levelFlash > 0f) levelFlash -= dt
+        if (stageBanner > 0f) stageBanner -= dt
+        if (shake > 0f) shake = max(0f, shake - dt * 2.4f)
+
+        if (phase != Phase.PLAYING) {
+            updateParticles(dt)
+            updateCamera(dt)
+            return
+        }
+
+        runTime += dt
+        if (invuln > 0f) invuln -= dt
+        if (shieldTime > 0f) shieldTime -= dt
+        if (boostTime > 0f) boostTime -= dt
+        if (boostCooldown > 0f) boostCooldown -= dt
+
+        movePlanet(dt)
+        updateEntities(dt)
+        updateParticles(dt)
+        manageSpawning(dt)
+        updateEvents(dt)
+        updateCamera(dt)
+
+        score += (dt * (4 + level)).toLong()
+
+        if (mass <= 1f) die()
+    }
+
+    private fun movePlanet(dt: Float) {
+        val speedCap = maxSpeed * (if (boostTime > 0f) 1.95f else 1f)
+        if (touching) {
+            val dx = dragX - anchorX
+            val dy = dragY - anchorY
+            val d = hypot(dx, dy)
+            val deadZone = 12f
+            if (d > deadZone) {
+                val maxDrag = min(width, height) * 0.22f
+                val power = ((d - deadZone) / maxDrag).coerceIn(0f, 1f)
+                val nx = dx / d
+                val ny = dy / d
+                val targetVx = nx * speedCap * power
+                val targetVy = ny * speedCap * power
+                val k = 1f - exp(-6f * dt)
+                pvx += (targetVx - pvx) * k
+                pvy += (targetVy - pvy) * k
+            }
+        } else {
+            // Inercia: sigue desplazandose y frena suavemente.
+            val damp = exp(-0.9f * dt)
+            pvx *= damp
+            pvy *= damp
+        }
+
+        // Corrientes espaciales de la region.
+        val cs = region.currentStrength
+        if (cs > 0f) {
+            pvx += sin(py * 0.0016f) * cs * dt
+            pvy += cos(px * 0.0014f) * cs * dt * 0.6f
+        }
+
+        px += pvx * dt
+        py += pvy * dt
+    }
+
+    private fun updateCamera(dt: Float) {
+        val apparent = 26f + 52f * (1f - exp(-level / 16f))
+        val targetScale = (apparent / planetRadius).coerceIn(0.06f, 3f)
+        val ks = 1f - exp(-3.5f * dt)
+        scale += (targetScale - scale) * ks
+        val kc = 1f - exp(-9f * dt)
+        camX += (px - camX) * kc
+        camY += (py - camY) * kc
+    }
+
+    private fun updateEntities(dt: Float) {
+        val pr = planetRadius
+        val gr = gravityRadius
+        val visR = visibleWorldRadius() * 1.9f
+        val cs = region.currentStrength
+
+        var i = 0
+        while (i < entities.size) {
+            val e = entities[i]
+            e.age += dt
+            e.spin += e.spinSpeed * dt
+
+            when (e.kind) {
+                Kind.METEOR -> { /* velocidad fija definida al nacer */ }
+                Kind.COMET -> { /* trayectoria recta */ }
+                else -> {
+                    if (cs > 0f) {
+                        e.vx += sin(e.y * 0.0016f) * cs * dt * 0.5f
+                        e.vy += cos(e.x * 0.0014f) * cs * dt * 0.3f
+                    }
+                }
+            }
+
+            val dx = px - e.x
+            val dy = py - e.y
+            val dist = hypot(dx, dy).coerceAtLeast(0.001f)
+
+            if (e.kind == Kind.BLACKHOLE) {
+                // El agujero negro atrae al jugador.
+                val reach = e.radius * 6f
+                if (dist < reach) {
+                    val f = (1f - dist / reach).pow(1.6f) * 900f
+                    pvx -= dx / dist * f * dt
+                    pvy -= dy / dist * f * dt
+                    if (dist < e.radius * 0.75f) {
+                        impact(e, 0.22f)
+                    }
+                }
+            } else if (e.kind == Kind.STAR && !absorbable(e)) {
+                // Una estrella demasiado grande irradia energia en vez de absorberse.
+                if (dist < e.radius * 2.6f) {
+                    if (rnd.nextFloat() < dt * 3.2f) {
+                        energy += 1
+                        score += 4
+                        emit(e.x, e.y, Palette.ENERGY, 2, 60f)
+                    }
+                }
+                if (dist < pr + e.radius * 0.6f) impact(e, 0.1f)
+            } else if (e.hazard) {
+                if (dist < pr + e.radius * 0.7f) {
+                    impact(e, 0.14f)
+                }
+            } else {
+                val canEat = absorbable(e)
+                if (canEat && dist < gr) {
+                    e.pulled = true
+                    val f = (1f - dist / gr).pow(1.3f) * (520f + pr * 6f)
+                    e.vx += dx / dist * f * dt
+                    e.vy += dy / dist * f * dt
+                } else {
+                    e.pulled = false
+                }
+                if (dist < pr + e.radius * 0.4f) {
+                    if (canEat) absorb(e) else if (e.radius > pr * 1.15f) impact(e, 0.08f)
+                }
+            }
+
+            e.x += e.vx * dt
+            e.y += e.vy * dt
+
+            if (!e.alive || hypot(e.x - camX, e.y - camY) > visR) {
+                entities.removeAt(i)
+            } else {
+                i++
+            }
+        }
+    }
+
+    private fun absorbable(e: Entity): Boolean {
+        if (e.hazard) return false
+        return e.radius < planetRadius * 0.92f
+    }
+
+    private fun absorb(e: Entity) {
+        e.alive = false
+        mass += e.mass
+        val before = level
+        when (e.kind) {
+            Kind.WATER -> { water += 2; emit(e.x, e.y, Palette.WATER, 9, 150f) }
+            Kind.ENERGY -> { energy += 2; emit(e.x, e.y, Palette.ENERGY, 9, 150f) }
+            Kind.LIFE -> { life += 2; emit(e.x, e.y, Palette.LIFE, 9, 150f) }
+            Kind.CRYSTAL -> { crystal += 1; emit(e.x, e.y, Palette.CRYSTAL, 14, 190f) }
+            Kind.STAR -> { energy += 24; emit(e.x, e.y, Palette.ENERGY, 26, 260f) }
+            Kind.COMET -> {
+                water += 3; energy += 3; crystal += 1
+                emit(e.x, e.y, Palette.COMET, 18, 220f)
+            }
+            Kind.CHEST -> {
+                water += 6; energy += 6; life += 6; crystal += 2
+                emit(e.x, e.y, Palette.CRYSTAL, 28, 240f)
+            }
+            Kind.ASTEROID -> emit(e.x, e.y, Palette.ROCK, 12, 170f)
+            else -> emit(e.x, e.y, Palette.DUST, 5, 110f)
+        }
+        score += (e.mass * 120f).toLong() + 2
+        sfx.absorb(e.kind)
+        if (level > before) onLevelUp(before)
+    }
+
+    private fun onLevelUp(before: Int) {
+        levelFlash = 0.7f
+        sfx.levelUp()
+        val st = stage
+        if (st != lastStage) {
+            lastStage = st
+            stageBanner = 2.6f
+            sfx.evolve()
+            emit(px, py, Palette.CRYSTAL, 40, 320f)
+        }
+    }
+
+    private fun impact(e: Entity, severity: Float) {
+        if (invuln > 0f) return
+        if (shieldTime > 0f) {
+            shieldTime = 0f
+            invuln = 1.1f
+            shake = 0.5f
+            emit(px, py, Palette.WATER, 22, 240f)
+            sfx.shieldBreak()
+            if (e.kind == Kind.METEOR) e.alive = false
+            return
+        }
+        invuln = 1.25f
+        shake = 1f
+        mass *= (1f - severity)
+        score = max(0L, score - 25L)
+        emit(px, py, Palette.DANGER, 24, 260f)
+        sfx.impact()
+        if (e.kind == Kind.METEOR) e.alive = false
+        if (mass <= 1f) die()
+    }
+
+    private fun die() {
+        if (phase == Phase.DEAD) return
+        phase = Phase.DEAD
+        emit(px, py, Palette.DANGER, 60, 380f)
+        sfx.death()
+        prefs.submit(score, level, crystal)
+    }
+
+    // ------------------------------------------------------------------
+    // Aparicion de objetos
+    // ------------------------------------------------------------------
+
+    private fun visibleWorldRadius(): Float = hypot(width, height) / 2f / scale
+
+    private fun populateInitial() {
+        val r = region
+        repeat(r.targetEntities) {
+            val ang = rnd.nextFloat() * 6.2832f
+            val d = visibleWorldRadius() * (0.25f + rnd.nextFloat() * 0.9f)
+            spawnAt(px + cos(ang) * d, py + sin(ang) * d, r, true)
+        }
+    }
+
+    private fun manageSpawning(dt: Float) {
+        val r = region
+        spawnAccum += dt * 14f
+        val deficit = r.targetEntities - entities.size
+        if (deficit <= 0) { spawnAccum = 0f; return }
+        while (spawnAccum >= 1f && entities.size < MAX_ENTITIES) {
+            spawnAccum -= 1f
+            val ang = rnd.nextFloat() * 6.2832f
+            val d = visibleWorldRadius() * (1.05f + rnd.nextFloat() * 0.35f)
+            spawnAt(camX + cos(ang) * d, camY + sin(ang) * d, r, false)
+        }
+    }
+
+    private fun spawnAt(x: Float, y: Float, r: Region, initial: Boolean) {
+        var kind = Spawner.pickKind(r, rnd)
+        if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE)) kind = Kind.DUST
+        val e = Spawner.create(kind, x, y, planetRadius, rnd)
+        when (kind) {
+            Kind.METEOR -> {
+                val ang = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.7f
+                val sp = (260f + planetRadius * 2.2f)
+                e.vx = cos(ang) * sp
+                e.vy = sin(ang) * sp
+            }
+            Kind.COMET -> {
+                val ang = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.5f
+                val sp = 200f + planetRadius
+                e.vx = cos(ang) * sp
+                e.vy = sin(ang) * sp
+            }
+            Kind.ASTEROID -> {
+                e.vx = (rnd.nextFloat() - 0.5f) * 44f
+                e.vy = (rnd.nextFloat() - 0.5f) * 44f
+            }
+            else -> {
+                e.vx = (rnd.nextFloat() - 0.5f) * 12f
+                e.vy = (rnd.nextFloat() - 0.5f) * 12f
+            }
+        }
+        entities.add(e)
+    }
+
+    // ------------------------------------------------------------------
+    // Acontecimientos inesperados
+    // ------------------------------------------------------------------
+
+    var eventBanner: String? = null; private set
+    var eventBannerTime = 0f; private set
+
+    private fun updateEvents(dt: Float) {
+        if (eventBannerTime > 0f) {
+            eventBannerTime -= dt
+            if (eventBannerTime <= 0f) eventBanner = null
+        }
+        eventTimer -= dt
+        if (eventTimer > 0f) return
+        eventTimer = 22f + rnd.nextFloat() * 16f
+        when (rnd.nextInt(3)) {
+            0 -> meteorShower()
+            1 -> energyStorm()
+            else -> spaceChest()
+        }
+    }
+
+    private fun meteorShower() {
+        announce("Lluvia de meteoritos")
+        val baseAng = rnd.nextFloat() * 6.2832f
+        val d = visibleWorldRadius() * 1.2f
+        repeat(9) {
+            val a = baseAng + (rnd.nextFloat() - 0.5f) * 0.9f
+            val x = camX + cos(a) * d
+            val y = camY + sin(a) * d
+            val e = Spawner.create(Kind.METEOR, x, y, planetRadius, rnd)
+            val toward = kotlin.math.atan2(py - y, px - x) + (rnd.nextFloat() - 0.5f) * 0.4f
+            val sp = 300f + planetRadius * 2.4f
+            e.vx = cos(toward) * sp
+            e.vy = sin(toward) * sp
+            if (entities.size < MAX_ENTITIES) entities.add(e)
+        }
+    }
+
+    private fun energyStorm() {
+        announce("Tormenta de energia")
+        repeat(22) {
+            val a = rnd.nextFloat() * 6.2832f
+            val d = visibleWorldRadius() * (0.3f + rnd.nextFloat() * 0.8f)
+            val e = Spawner.create(Kind.ENERGY, camX + cos(a) * d, camY + sin(a) * d, planetRadius, rnd)
+            if (entities.size < MAX_ENTITIES) entities.add(e)
+        }
+    }
+
+    private fun spaceChest() {
+        announce("Cofre espacial")
+        val a = rnd.nextFloat() * 6.2832f
+        val d = visibleWorldRadius() * 0.7f
+        val e = Spawner.create(Kind.CHEST, px + cos(a) * d, py + sin(a) * d, planetRadius, rnd)
+        entities.add(e)
+    }
+
+    private fun announce(text: String) {
+        eventBanner = text
+        eventBannerTime = 2.4f
+    }
+
+    // ------------------------------------------------------------------
+    // Particulas
+    // ------------------------------------------------------------------
+
+    fun emit(x: Float, y: Float, color: Int, count: Int, speed: Float) {
+        repeat(count) {
+            val p = particles[particleCursor]
+            particleCursor = (particleCursor + 1) % MAX_PARTICLES
+            val a = rnd.nextFloat() * 6.2832f
+            val s = speed * (0.25f + rnd.nextFloat() * 0.75f)
+            p.x = x; p.y = y
+            p.vx = cos(a) * s
+            p.vy = sin(a) * s
+            p.maxLife = 0.35f + rnd.nextFloat() * 0.55f
+            p.life = p.maxLife
+            p.size = 1.6f + rnd.nextFloat() * 2.6f
+            p.color = color
+            p.alive = true
+        }
+    }
+
+    private fun updateParticles(dt: Float) {
+        for (p in particles) {
+            if (!p.alive) continue
+            p.life -= dt
+            if (p.life <= 0f) { p.alive = false; continue }
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            val d = exp(-2.2f * dt)
+            p.vx *= d
+            p.vy *= d
+        }
+    }
+
+    val isInvulnerable: Boolean get() = invuln > 0f
+    val boostReady: Boolean get() = boostCooldown <= 0f && energy >= 6
+    val shieldReady: Boolean get() = shieldTime <= 0f && energy >= 14
+    fun shakeOffset(): Float = if (shake <= 0f) 0f else shake * 14f
+}

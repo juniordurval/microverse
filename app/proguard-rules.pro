@@ -1,0 +1,2 @@
+-keep class com.juniordurval.microverse.MainActivity { *; }
+-dontwarn android.**
