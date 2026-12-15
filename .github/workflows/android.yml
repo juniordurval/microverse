@@ -22,6 +22,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Preparar Gradle con cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Revisar el entorno
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
@@ -48,7 +51,21 @@ jobs:
       - name: Compilar APK y AAB
         run: |
           set -o pipefail
-          ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          ok=0
+          for intento in 1 2 3; do
+            if ./gradlew assembleDebug bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log; then
+              ok=1
+              break
+            fi
+            if grep -q "Too Many Requests\|Connection reset\|timed out\|Could not GET" build.log; then
+              echo "Intento $intento fallido por red. Reintento en 25 s."
+              sleep 25
+            else
+              echo "Fallo de compilacion real, no se reintenta."
+              break
+            fi
+          done
+          [ "$ok" = "1" ]
 
       - name: Mostrar errores como anotaciones
         if: always()
