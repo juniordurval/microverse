@@ -37,6 +37,7 @@ class Hud {
     val skinsRect = RectF()
     val skinsBackRect = RectF()
     val helpRect = RectF()
+    val vibrateRect = RectF()
     val pauseRect = RectF()
     val resumeRect = RectF()
     val exitRect = RectF()
@@ -109,6 +110,7 @@ class Hud {
 
         val ss2 = u * 11f
         helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
+        vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
 
         val rowTop = top + u * 26f
         val rowH = (h * 0.80f - rowTop) / shopRows.size
@@ -586,6 +588,7 @@ class Hud {
         drawBigButton(canvas, recordsRect, "REGISTROS", Palette.LIFE, 1f)
         drawHelpButton(canvas)
         drawSoundToggle(canvas, prefs)
+        drawVibrateToggle(canvas, prefs)
     }
 
     private fun drawOrbitResource(canvas: Canvas, x: Float, y: Float, kind: Kind, value: Int) {
@@ -1098,6 +1101,35 @@ class Hud {
         text.color = Palette.TEXT
         text.textSize = rect.height() * 0.38f
         canvas.drawText(label, rect.centerX(), rect.centerY() + rect.height() * 0.14f, text)
+    }
+
+    private fun drawVibrateToggle(canvas: Canvas, prefs: Prefs) {
+        val cx = vibrateRect.centerX()
+        val cy = vibrateRect.centerY()
+        val rad = vibrateRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = if (prefs.vibrationOn) Palette.WATER else Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.5f
+        canvas.drawCircle(cx, cy, rad, stroke)
+        // Icono: un movil con ondas
+        fill.color = if (prefs.vibrationOn) Palette.TEXT else Palette.TEXT_DIM
+        canvas.drawRoundRect(
+            cx - rad * 0.26f, cy - rad * 0.42f, cx + rad * 0.26f, cy + rad * 0.42f,
+            rad * 0.12f, rad * 0.12f, fill
+        )
+        if (prefs.vibrationOn) {
+            stroke.color = Palette.WATER
+            stroke.strokeWidth = u * 0.4f
+            for (i in 1..2) {
+                val off = rad * (0.38f + i * 0.18f)
+                canvas.drawLine(cx - off, cy - rad * 0.2f, cx - off, cy + rad * 0.2f, stroke)
+                canvas.drawLine(cx + off, cy - rad * 0.2f, cx + off, cy + rad * 0.2f, stroke)
+            }
+        }
     }
 
     private fun drawSoundToggle(canvas: Canvas, prefs: Prefs) {

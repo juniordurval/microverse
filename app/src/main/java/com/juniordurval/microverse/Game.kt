@@ -29,7 +29,7 @@ class Particle {
  * Nucleo de simulacion de MICROVERSE. No dibuja nada: solo mantiene el estado
  * del planeta, los objetos del universo y las reglas de absorcion y peligro.
  */
-class Game(private val prefs: Prefs, private val sfx: Sfx) {
+class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: Haptics) {
 
     companion object {
         const val MASS_START = 2f
@@ -94,6 +94,53 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     private var eventTimer = 18f
     private var spawnAccum = 0f
+
+    // --- Tacto ---
+    /** Congelacion breve de la simulacion: el golpe se siente. */
+    private var hitStop = 0f
+    var deathAnim = 0f; private set
+    val dying: Boolean get() = deathAnim > 0f
+    val vx: Float get() = pvx
+    val vy: Float get() = pvy
+
+    /** Numeros que salen del punto exacto donde pasó algo. */
+    class FloatText {
+        @JvmField var x = 0f
+        @JvmField var y = 0f
+        @JvmField var vy = 0f
+        @JvmField var life = 0f
+        @JvmField var maxLife = 1f
+        @JvmField var size = 1f
+        @JvmField var color = 0
+        @JvmField var text = ""
+        @JvmField var alive = false
+    }
+
+    val floats = Array(28) { FloatText() }
+    private var floatCursor = 0
+
+    fun pushFloat(x: Float, y: Float, msg: String, color: Int, big: Boolean = false) {
+        val f = floats[floatCursor]
+        floatCursor = (floatCursor + 1) % floats.size
+        f.x = x; f.y = y
+        f.vy = -46f - rnd.nextFloat() * 24f
+        f.maxLife = if (big) 1.3f else 0.9f
+        f.life = f.maxLife
+        f.size = if (big) 1.7f else 1f
+        f.color = color
+        f.text = msg
+        f.alive = true
+    }
+
+    private fun updateFloats(dt: Float) {
+        for (f in floats) {
+            if (!f.alive) continue
+            f.life -= dt
+            if (f.life <= 0f) { f.alive = false; continue }
+            f.y += f.vy * dt
+            f.vy *= (1f - 1.4f * dt)
+        }
+    }
 
     // --- Combo ---
     var combo = 0; private set
@@ -245,6 +292,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
                 energy += 30
                 landmarkName = l.region.landmark
                 landmarkBanner = 3.4f
+                hitStop = kotlin.math.max(hitStop, 0.2f)
+                haptics.big()
+                pushFloat(l.x, l.y, "+${6 + regionIndex * 4} cristal", Palette.CRYSTAL, true)
                 emit(l.x, l.y, Palette.CRYSTAL, 60, 420f)
                 sfx.evolve()
             }
@@ -367,6 +417,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         lastStage = Stage.ASTEROIDE
         entities.clear()
         for (p in particles) p.alive = false
+        for (f in floats) f.alive = false
+        hitStop = 0f
+        deathAnim = 0f
         rnd = Random(System.nanoTime())
         skin.regenerate(rnd)
         eventTimer = 18f
@@ -555,7 +608,15 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     // ------------------------------------------------------------------
 
     fun update(dtRaw: Float) {
-        val dt = dtRaw.coerceAtMost(0.05f)
+        var dt = dtRaw.coerceAtMost(0.05f)
+        if (hitStop > 0f) {
+            hitStop -= dt
+            dt *= 0.07f
+        }
+        if (deathAnim > 0f) {
+            deathAnim -= dtRaw
+            dt = dtRaw * 0.35f
+        }
 
         if (levelFlash > 0f) levelFlash -= dt
         if (stageBanner > 0f) stageBanner -= dt
@@ -565,6 +626,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
         if (phase != Phase.PLAYING) {
             updateParticles(dt)
+            updateFloats(dt)
             updateCamera(dt)
             return
         }
@@ -609,6 +671,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         meteorImpacts(dt)
         manageRivals(dt)
         updateParticles(dt)
+        updateFloats(dt)
         manageSpawning(dt)
         updateEvents(dt)
         updateCamera(dt)
@@ -910,18 +973,37 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         combo++
         if (combo > bestCombo) bestCombo = combo
         comboTimer = if (planetType == PlanetType.VIVIENTE) 9f else 4.5f
-        score += ((e.mass * 120f).toLong() + 2) * comboMultiplier
-        sfx.absorb(e.kind)
+        val gained = ((e.mass * 120f).toLong() + 2) * comboMultiplier
+        score += gained
+        sfx.absorb(e.kind, combo)
+
+        val chunky = e.mass > 0.35f
+        if (chunky) {
+            hitStop = kotlin.math.max(hitStop, 0.055f)
+            haptics.pop()
+            pushFloat(e.x, e.y, "+$gained", Palette.TEXT, true)
+            if (comboMultiplier > 1) {
+                pushFloat(e.x, e.y - e.radius * 1.4f, "x$comboMultiplier", Palette.ENERGY)
+            }
+        } else {
+            haptics.tick()
+            if (combo % 3 == 0) pushFloat(e.x, e.y, "+$gained", Palette.TEXT_DIM)
+        }
         if (level > before) onLevelUp(before)
     }
 
     private fun onLevelUp(before: Int) {
         levelFlash = 0.7f
+        hitStop = kotlin.math.max(hitStop, 0.07f)
+        haptics.levelUp()
+        pushFloat(px, py - planetRadius * 1.6f, "NIVEL $level", Palette.CRYSTAL, true)
         sfx.levelUp()
         val st = stage
         if (st != lastStage) {
             lastStage = st
             stageBanner = 2.6f
+            hitStop = kotlin.math.max(hitStop, 0.16f)
+            haptics.big()
             sfx.evolve()
             emit(px, py, Palette.CRYSTAL, 40, 320f)
         }
@@ -940,6 +1022,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
         invuln = 1.25f
         shake = 1f
+        hitStop = kotlin.math.max(hitStop, 0.1f)
+        haptics.hit()
         combo = 0
         comboTimer = 0f
         lastDamageAt = runTime
@@ -949,6 +1033,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         mass *= (1f - scaled)
         score = max(0L, score - 25L)
         emit(px, py, Palette.DANGER, 24, 260f)
+        pushFloat(px, py - planetRadius * 1.3f, "-${(scaled * 100).toInt()}%", Palette.DANGER, true)
         sfx.impact()
         if (e.kind == Kind.METEOR) e.alive = false
         if (mass <= 1f) die()
@@ -971,7 +1056,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             Kind.ASTEROID -> "Chocaste con un asteroide mayor"
             else -> "Tu planeta se desintegro"
         }
-        emit(px, py, Palette.DANGER, 60, 380f)
+        deathAnim = 2.1f
+        hitStop = 0.3f
+        haptics.death()
+        emit(px, py, Palette.DANGER, 90, 440f)
+        emit(px, py, Palette.ROCK, 70, 300f)
         sfx.death()
         prefs.clearSavedRun()
         prefs.submit(score, maxLevel, crystal)
@@ -992,6 +1081,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         shieldTime = 2.5f
         shake = 1f
         announce("Has renacido")
+        haptics.big()
+        hitStop = kotlin.math.max(hitStop, 0.2f)
         emit(px, py, Palette.CRYSTAL, 50, 340f)
         sfx.evolve()
         var i = 0

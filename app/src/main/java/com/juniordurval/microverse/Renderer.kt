@@ -24,6 +24,10 @@ class Renderer {
         style = Paint.Style.STROKE
     }
     private val path = Path()
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
     private val oval = RectF()
 
     // --- Fondo ---
@@ -427,6 +431,23 @@ class Renderer {
         val stage = g.stage
         val skin = g.skin
 
+        if (g.deathAnim > 0f) {
+            drawBreakingPlanet(canvas, g, x, y, r, stage)
+            return
+        }
+
+        // Achatarse al acelerar: el planeta reacciona al movimiento
+        val sp = hypot(g.vx, g.vy)
+        val k = (sp / 900f).coerceAtMost(0.13f)
+        val deformed = k > 0.012f
+        if (deformed) {
+            val ang = Math.toDegrees(kotlin.math.atan2(g.vy, g.vx).toDouble()).toFloat()
+            canvas.save()
+            canvas.rotate(ang, x, y)
+            canvas.scale(1f + k, 1f - k * 0.72f, x, y)
+            canvas.rotate(-ang, x, y)
+        }
+
         // Campo gravitacional
         val gr = g.gravityRadius * g.scale
         strokePaint.shader = null
@@ -583,6 +604,8 @@ class Renderer {
         paint.shader = null
         canvas.restore()
 
+        if (deformed) canvas.restore()
+
         // Brillo especular
         paint.color = Color.argb(55, 255, 255, 255)
         canvas.drawCircle(x - r * 0.38f, y - r * 0.4f, r * 0.26f, paint)
@@ -629,6 +652,73 @@ class Renderer {
             val a = (70 + 60 * sin(time * 20f)).toInt().coerceIn(0, 255)
             paint.color = Color.argb(a, 255, 90, 80)
             canvas.drawCircle(x, y, r * 1.12f, paint)
+        }
+    }
+
+    /** La muerte tiene peso: el planeta se agrieta y se desprende. */
+    private fun drawBreakingPlanet(canvas: Canvas, g: Game, x: Float, y: Float, r: Float, stage: Stage) {
+        val t = (1f - (g.deathAnim / 2.1f)).coerceIn(0f, 1f)
+        val pieces = 9
+        val surf = StageArt.surface(stage)
+        val core = StageArt.core(stage)
+
+        // Nucleo al descubierto, cada vez mas apagado
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(((1f - t) * 220).toInt().coerceIn(0, 255), 255, 150, 90)
+        canvas.drawCircle(x, y, r * (0.5f + t * 0.4f), paint)
+
+        for (i in 0 until pieces) {
+            val a0 = i * (6.2832f / pieces)
+            val a1 = a0 + (6.2832f / pieces) * 0.86f
+            val mid = (a0 + a1) / 2f
+            val push = t * r * 2.6f
+            val px2 = x + cos(mid) * push
+            val py2 = y + sin(mid) * push
+
+            canvas.save()
+            canvas.rotate(t * 90f * (if (i % 2 == 0) 1f else -1f), px2, py2)
+
+            path.reset()
+            path.moveTo(px2, py2)
+            var a = a0
+            while (a <= a1) {
+                path.lineTo(px2 + cos(a) * r, py2 + sin(a) * r)
+                a += 0.12f
+            }
+            path.lineTo(px2 + cos(a1) * r, py2 + sin(a1) * r)
+            path.close()
+
+            val alpha = ((1f - t) * 255).toInt().coerceIn(0, 255)
+            paint.color = Color.argb(alpha, Color.red(surf), Color.green(surf), Color.blue(surf))
+            canvas.drawPath(path, paint)
+            paint.color = Color.argb((alpha * 0.5f).toInt(), Color.red(core), Color.green(core), Color.blue(core))
+            canvas.drawCircle(px2 + cos(mid) * r * 0.4f, py2 + sin(mid) * r * 0.4f, r * 0.22f, paint)
+            canvas.restore()
+        }
+    }
+
+    /** Los numeros saltan donde ocurrio la cosa. */
+    fun drawFloats(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val sc = g.scale
+        for (f in g.floats) {
+            if (!f.alive) continue
+            val t = (f.life / f.maxLife).coerceIn(0f, 1f)
+            val sx = (f.x - g.camX) * sc + cx
+            val sy = (f.y - g.camY) * sc + cy
+            if (sx < -200f || sx > canvas.width + 200f || sy < -200f || sy > canvas.height + 200f) continue
+            val rise = (1f - t) * 26f
+            val size = canvas.width / 100f * 4.2f * f.size * (0.75f + t * 0.25f)
+            textPaint.textSize = size
+            textPaint.color = Color.argb(((t * 255).toInt()).coerceIn(0, 255), 0, 0, 0)
+            canvas.drawText(f.text, sx + size * 0.06f, sy - rise + size * 0.06f, textPaint)
+            textPaint.color = Color.argb(
+                ((t * 255).toInt()).coerceIn(0, 255),
+                Color.red(f.color), Color.green(f.color), Color.blue(f.color)
+            )
+            canvas.drawText(f.text, sx, sy - rise, textPaint)
         }
     }
 

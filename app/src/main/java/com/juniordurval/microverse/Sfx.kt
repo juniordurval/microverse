@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
@@ -24,13 +25,16 @@ class Sfx(private val prefs: Prefs) {
     private var available = true
     private val rnd = Random(7)
     private var absorbIndex = 0
+    private var pitchStep = 0
 
     fun prepare() {
         if (!available) return
         try {
-            put("absorb0", sweep(540f, 900f, 0.10f, 0.35f))
-            put("absorb1", sweep(620f, 1020f, 0.10f, 0.35f))
-            put("absorb2", sweep(700f, 1180f, 0.10f, 0.35f))
+            // Escala ascendente: cuanto mas largo el combo, mas agudo suena
+            for (i in 0 until 8) {
+                val base = 520f * 1.09f.pow(i.toFloat())
+                put("absorb$i", sweep(base, base * 1.6f, 0.10f, 0.33f))
+            }
             put("rare", sweep(780f, 1560f, 0.26f, 0.40f))
             put("level", arp(floatArrayOf(523f, 659f, 784f), 0.28f))
             put("evolve", arp(floatArrayOf(392f, 523f, 659f, 988f), 0.62f))
@@ -130,12 +134,14 @@ class Sfx(private val prefs: Prefs) {
 
     // --- API del juego ---
 
-    fun absorb(kind: Kind) {
+    /** @param combo cadena actual: sube el tono para que la racha se oiga. */
+    fun absorb(kind: Kind, combo: Int) {
         when (kind) {
-            Kind.CRYSTAL, Kind.STAR, Kind.COMET, Kind.CHEST -> play("rare")
+            Kind.CRYSTAL, Kind.STAR, Kind.COMET, Kind.CHEST, Kind.RIVAL -> play("rare")
             else -> {
-                play("absorb" + absorbIndex)
-                absorbIndex = (absorbIndex + 1) % 3
+                pitchStep = (combo / 4).coerceIn(0, 7)
+                play("absorb$pitchStep")
+                absorbIndex = pitchStep
             }
         }
     }

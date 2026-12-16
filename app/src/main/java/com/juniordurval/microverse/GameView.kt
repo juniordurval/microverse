@@ -13,7 +13,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private val prefs = Prefs(context)
     private val sfx = Sfx(prefs)
-    private val game = Game(prefs, sfx)
+    private val haptics = Haptics(context, prefs)
+    private val game = Game(prefs, sfx, haptics)
     private val renderer = Renderer()
     private val hud = Hud()
 
@@ -142,6 +143,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             renderer.drawEntities(canvas, game, ox, oy)
             renderer.drawPlanet(canvas, game, ox, oy)
             renderer.drawParticles(canvas, game, ox, oy)
+            renderer.drawFloats(canvas, game, ox, oy)
 
             when (game.phase) {
                 Phase.PLAYING -> hud.drawPlaying(canvas, game)
@@ -155,8 +157,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     hud.drawPaused(canvas, game)
                 }
                 Phase.DEAD -> {
-                    hud.drawPlaying(canvas, game)
-                    hud.drawDead(canvas, game, prefs)
+                    if (game.dying) {
+                        hud.drawPlaying(canvas, game)
+                    } else {
+                        hud.drawPlaying(canvas, game)
+                        hud.drawDead(canvas, game, prefs)
+                    }
                 }
             }
         } catch (t: Throwable) {
@@ -181,6 +187,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     val y = event.y
                     when {
                         hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.vibrateRect.contains(x, y) -> {
+                            prefs.vibrationOn = !prefs.vibrationOn
+                            if (prefs.vibrationOn) haptics.pop()
+                        }
                         hud.helpRect.contains(x, y) -> game.startTutorial()
                         hud.upgradesRect.contains(x, y) -> game.toShop()
                         hud.recordsRect.contains(x, y) -> game.toRecords()
@@ -243,8 +253,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 return true
             }
             Phase.DEAD -> {
-                if (action == MotionEvent.ACTION_DOWN &&
-                    System.currentTimeMillis() - deadAt > 600L
+                if (action == MotionEvent.ACTION_DOWN && !game.dying &&
+                    System.currentTimeMillis() - deadAt > 400L
                 ) {
                     val x = event.x
                     val y = event.y

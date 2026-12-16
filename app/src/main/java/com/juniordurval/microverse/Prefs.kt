@@ -63,6 +63,10 @@ class Prefs(context: Context) {
         get() = sp.getInt("runs", 0)
         private set(v) = sp.edit().putInt("runs", v).apply()
 
+    var vibrationOn: Boolean
+        get() = sp.getBoolean("vibration_on", true)
+        set(v) = sp.edit().putBoolean("vibration_on", v).apply()
+
     var soundOn: Boolean
         get() = sp.getBoolean("sound_on", true)
         set(v) = sp.edit().putBoolean("sound_on", v).apply()
