@@ -9,6 +9,12 @@ import android.graphics.Color
 class Region(
     val name: String,
     val minLevel: Int,
+    /** Distancia al origen a la que empieza este anillo del universo. */
+    val innerRadius: Float,
+    /** Masa minima para poder cruzar su frontera. */
+    val gateMass: Float,
+    /** Nombre del hito que esconde en su interior. */
+    val landmark: String,
     val skyTop: Int,
     val skyBottom: Int,
     val nebula: Int,
@@ -24,6 +30,9 @@ object Regions {
     val ALL = listOf(
         Region(
             name = "Cinturon de asteroides",
+            innerRadius = 0f,
+            gateMass = 0f,
+            landmark = "Nucleo de la primera roca",
             minLevel = 1,
             skyTop = Color.rgb(12, 14, 28),
             skyBottom = Color.rgb(26, 22, 38),
@@ -35,6 +44,9 @@ object Regions {
         ),
         Region(
             name = "Nebulosa azul",
+            innerRadius = 6000f,
+            gateMass = 6f,
+            landmark = "Estacion abandonada Kalix",
             minLevel = 9,
             skyTop = Color.rgb(8, 20, 46),
             skyBottom = Color.rgb(16, 38, 72),
@@ -46,6 +58,9 @@ object Regions {
         ),
         Region(
             name = "Zona volcanica",
+            innerRadius = 15000f,
+            gateMass = 22f,
+            landmark = "La estrella moribunda",
             minLevel = 19,
             skyTop = Color.rgb(34, 12, 10),
             skyBottom = Color.rgb(58, 24, 14),
@@ -57,6 +72,9 @@ object Regions {
         ),
         Region(
             name = "Jardin cosmico",
+            innerRadius = 26000f,
+            gateMass = 90f,
+            landmark = "El arbol de mundos",
             minLevel = 31,
             skyTop = Color.rgb(10, 30, 24),
             skyBottom = Color.rgb(18, 52, 40),
@@ -68,6 +86,9 @@ object Regions {
         ),
         Region(
             name = "Vacio infinito",
+            innerRadius = 40000f,
+            gateMass = 380f,
+            landmark = "Corazon del Devorador",
             minLevel = 46,
             skyTop = Color.rgb(6, 4, 14),
             skyBottom = Color.rgb(14, 8, 26),
@@ -78,6 +99,26 @@ object Regions {
             targetEntities = 58
         )
     )
+
+    /** El universo es un mapa: la region depende de donde estes, no de tu nivel. */
+    fun indexForDistance(dist: Float): Int {
+        var idx = 0
+        for (i in ALL.indices) if (dist >= ALL[i].innerRadius) idx = i
+        return idx
+    }
+
+    fun forDistance(dist: Float): Region = ALL[indexForDistance(dist)]
+
+    /** Distancia a la que empieza la siguiente region, o -1 si ya es la ultima. */
+    fun nextFrontier(dist: Float): Float {
+        val i = indexForDistance(dist)
+        return if (i + 1 < ALL.size) ALL[i + 1].innerRadius else -1f
+    }
+
+    fun next(dist: Float): Region? {
+        val i = indexForDistance(dist)
+        return if (i + 1 < ALL.size) ALL[i + 1] else null
+    }
 
     fun indexForLevel(level: Int): Int {
         var idx = 0

@@ -108,10 +108,84 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
     val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
 
+    // --- Ritmo: el universo respira en ciclos de un minuto ---
+    enum class Pulse(val title: String, val seconds: Float) {
+        COSECHA("Cosecha", 30f),
+        TURBULENCIA("Turbulencia", 20f),
+        SUCESO("Suceso", 10f)
+    }
+
+    var pulse = Pulse.COSECHA; private set
+    private var pulseTimer = Pulse.COSECHA.seconds
+    val pulseFraction: Float get() = (pulseTimer / pulse.seconds).coerceIn(0f, 1f)
+
+    private fun advancePulse(dt: Float) {
+        pulseTimer -= dt
+        if (pulseTimer > 0f) return
+        pulse = when (pulse) {
+            Pulse.COSECHA -> Pulse.TURBULENCIA
+            Pulse.TURBULENCIA -> Pulse.SUCESO
+            Pulse.SUCESO -> Pulse.COSECHA
+        }
+        pulseTimer = pulse.seconds
+        when (pulse) {
+            Pulse.COSECHA -> announce("Cosecha: el universo se calma")
+            Pulse.TURBULENCIA -> announce("Turbulencia: escasea y aprieta")
+            Pulse.SUCESO -> triggerEvent()
+        }
+    }
+
     // --- Hambre y escasez de comida ---
     private var hungerTimer = 0f
     var scarcity = 0f; private set
     val starving: Boolean get() = hungerTimer > HUNGER_GRACE
+
+    // --- Hitos: un tesoro en el corazon de cada region ---
+    class Landmark(val x: Float, val y: Float, val region: Region, var taken: Boolean = false)
+
+    val landmarks = ArrayList<Landmark>()
+    var landmarkBanner = 0f; private set
+    var landmarkName = ""; private set
+
+    private fun buildLandmarks() {
+        landmarks.clear()
+        for (i in Regions.ALL.indices) {
+            val reg = Regions.ALL[i]
+            val outer = if (i + 1 < Regions.ALL.size) Regions.ALL[i + 1].innerRadius else reg.innerRadius + 16000f
+            val d = (reg.innerRadius + outer) / 2f
+            val a = (i * 2.399f) + 0.7f
+            landmarks.add(Landmark(cos(a) * d, sin(a) * d, reg))
+        }
+    }
+
+    /** El hito mas cercano que aun no has visitado. */
+    fun pendingLandmark(): Landmark? {
+        var best: Landmark? = null
+        var bestD = Float.MAX_VALUE
+        for (l in landmarks) {
+            if (l.taken) continue
+            val d = hypot(l.x - px, l.y - py)
+            if (d < bestD) { bestD = d; best = l }
+        }
+        return best
+    }
+
+    private fun checkLandmarks() {
+        for (l in landmarks) {
+            if (l.taken) continue
+            if (hypot(l.x - px, l.y - py) < planetRadius * 2.2f + 90f) {
+                l.taken = true
+                val bonus = 40 + regionIndex * 60
+                crystal += 6 + regionIndex * 4
+                score += bonus.toLong() * 25L
+                energy += 30
+                landmarkName = l.region.landmark
+                landmarkBanner = 3.4f
+                emit(l.x, l.y, Palette.CRYSTAL, 60, 420f)
+                sfx.evolve()
+            }
+        }
+    }
 
     // --- Muerte ---
     var deathCause: String = ""; private set
@@ -173,8 +247,27 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     val typeHint: String
         get() = PlanetType.nextHint(planetType, water, energy, life, crystal)
 
-    val region: Region get() = Regions.forLevel(level)
-    val regionIndex: Int get() = Regions.indexForLevel(level)
+    /** Distancia al centro del universo. */
+    val distanceFromCore: Float get() = hypot(px, py)
+
+    val region: Region get() = Regions.forDistance(distanceFromCore)
+    val regionIndex: Int get() = Regions.indexForDistance(distanceFromCore)
+    var maxRegionIndex = 0; private set
+
+    /** Distancia que falta para la proxima frontera, o -1 si ya no hay mas. */
+    val toFrontier: Float
+        get() {
+            val f = Regions.nextFrontier(distanceFromCore)
+            return if (f < 0f) -1f else f - distanceFromCore
+        }
+
+    val nextRegion: Region? get() = Regions.next(distanceFromCore)
+
+    /** Si puedes cruzar la siguiente frontera con la masa que tienes. */
+    val canCrossFrontier: Boolean
+        get() = (nextRegion?.gateMass ?: Float.MAX_VALUE) <= mass
+
+    var gateWarning = 0f; private set
 
     /** Progreso 0..1 dentro del nivel actual. */
     val levelProgress: Float
@@ -213,6 +306,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         rnd = Random(System.nanoTime())
         skin.regenerate(rnd)
         eventTimer = 18f
+        pulse = Pulse.COSECHA
+        pulseTimer = Pulse.COSECHA.seconds
+        maxRegionIndex = 0
+        landmarkBanner = 0f
+        gateWarning = 0f
+        buildLandmarks()
         hungerTimer = 0f
         scarcity = 0f
         prefs.clearSavedRun()
@@ -232,7 +331,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     /** Guarda el estado para poder continuar la partida mas tarde. */
     fun saveRun() {
         if (phase != Phase.PLAYING && phase != Phase.PAUSED) return
-        prefs.saveRun(mass, peakMass, score, runTime, water, energy, life, crystal, bestCombo)
+        prefs.saveRun(
+            mass, peakMass, score, runTime, water, energy, life, crystal,
+            bestCombo, maxRegionIndex
+        )
     }
 
     /** Retoma la partida guardada. El universo se vuelve a generar alrededor. */
@@ -249,6 +351,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         life = prefs.runLife()
         crystal = prefs.runCrystal()
         bestCombo = prefs.runBestCombo()
+        maxRegionIndex = prefs.runRegion()
         combo = 0; comboTimer = 0f
         invuln = 2.5f; shieldTime = 0f; boostTime = 0f; boostCooldown = 0f
         hungerTimer = 0f
@@ -260,6 +363,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         rnd = Random(System.nanoTime())
         skin.regenerate(rnd)
         eventTimer = 18f
+        pulse = Pulse.COSECHA
+        pulseTimer = Pulse.COSECHA.seconds
+        maxRegionIndex = 0
+        landmarkBanner = 0f
+        gateWarning = 0f
+        buildLandmarks()
         camX = 0f; camY = 0f
         scale = 1f
         touching = false
@@ -420,7 +529,16 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         if (boostTime > 0f) boostTime -= dt
         if (boostCooldown > 0f) boostCooldown -= dt
 
+        advancePulse(dt)
         movePlanet(dt)
+        enforceFrontier(dt)
+        checkLandmarks()
+        if (regionIndex > maxRegionIndex) {
+            maxRegionIndex = regionIndex
+            announce("Has entrado en ${region.name}")
+            sfx.evolve()
+        }
+        if (landmarkBanner > 0f) landmarkBanner -= dt
         updateEntities(dt)
         updateParticles(dt)
         manageSpawning(dt)
@@ -468,8 +586,27 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         py += pvy * dt
     }
 
+    /** Las fronteras no se cruzan con nivel, se cruzan con masa. */
+    private fun enforceFrontier(dt: Float) {
+        if (gateWarning > 0f) gateWarning -= dt
+        val nx = nextRegion ?: return
+        val d = distanceFromCore
+        val edge = nx.innerRadius - 40f
+        if (d < edge || mass >= nx.gateMass) return
+        val inv = 1f / d.coerceAtLeast(1f)
+        val push = 520f + (d - edge).coerceAtLeast(0f) * 26f
+        pvx -= px * inv * push * dt
+        pvy -= py * inv * push * dt
+        if (gateWarning <= 0f) {
+            gateWarning = 3f
+            announce("Frontera sellada: necesitas mas masa")
+            sfx.impact()
+        }
+    }
+
     private fun updateCamera(dt: Float) {
-        val apparent = 26f + 52f * (1f - exp(-level / 16f))
+        // El alejamiento supera al crecimiento: cuanto mayor eres, mas universo ves.
+        val apparent = 22f + 26f * (1f - exp(-level / 20f))
         val targetScale = (apparent / planetRadius).coerceIn(0.06f, 3f)
         val ks = 1f - exp(-3.5f * dt)
         scale += (targetScale - scale) * ks
@@ -720,10 +857,16 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     private fun manageSpawning(dt: Float) {
         val r = region
-        spawnAccum += dt * 14f
-        val deficit = r.targetEntities - entities.size
+        val pulseFactor = when (pulse) {
+            Pulse.COSECHA -> 1.3f
+            Pulse.TURBULENCIA -> 0.7f
+            Pulse.SUCESO -> 1f
+        }
+        spawnAccum += dt * 14f * pulseFactor
+        val target = (r.targetEntities * pulseFactor).toInt()
+        val deficit = target - entities.size
         if (deficit <= 0) { spawnAccum = 0f; return }
-        while (spawnAccum >= 1f && entities.size < MAX_ENTITIES) {
+        while (spawnAccum >= 1f && entities.size < MAX_ENTITIES && entities.size < target) {
             spawnAccum -= 1f
             val ang = rnd.nextFloat() * 6.2832f
             val d = visibleWorldRadius() * (1.05f + rnd.nextFloat() * 0.35f)
@@ -746,6 +889,14 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         var kind = Spawner.pickKind(r, rnd)
         if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE || kind == Kind.STAR)) {
             kind = Kind.DUST
+        }
+        // En cosecha el universo perdona; en turbulencia aprieta.
+        if (!initial) {
+            if (pulse == Pulse.COSECHA && kind == Kind.METEOR && rnd.nextFloat() < 0.6f) {
+                kind = Kind.DUST
+            } else if (pulse == Pulse.TURBULENCIA && rnd.nextFloat() < 0.3f) {
+                kind = Kind.METEOR
+            }
         }
         val e = Spawner.create(kind, x, y, planetRadius, rnd)
         when (kind) {
@@ -775,9 +926,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             eventBannerTime -= dt
             if (eventBannerTime <= 0f) eventBanner = null
         }
-        eventTimer -= dt
-        if (eventTimer > 0f) return
-        eventTimer = 22f + rnd.nextFloat() * 16f
+    }
+
+    private fun triggerEvent() {
         when (rnd.nextInt(3)) {
             0 -> meteorShower()
             1 -> energyStorm()

@@ -216,7 +216,7 @@ class Prefs(context: Context) {
 
     fun saveRun(
         mass: Float, peak: Float, score: Long, time: Float,
-        water: Int, energy: Int, life: Int, crystal: Int, bestCombo: Int
+        water: Int, energy: Int, life: Int, crystal: Int, bestCombo: Int, region: Int
     ) {
         sp.edit()
             .putBoolean("run_active", true)
@@ -229,6 +229,7 @@ class Prefs(context: Context) {
             .putInt("run_life", life)
             .putInt("run_crystal", crystal)
             .putInt("run_combo", bestCombo)
+            .putInt("run_region", region)
             .apply()
     }
 
@@ -245,6 +246,7 @@ class Prefs(context: Context) {
     fun runLife(): Int = sp.getInt("run_life", 0)
     fun runCrystal(): Int = sp.getInt("run_crystal", 0)
     fun runBestCombo(): Int = sp.getInt("run_combo", 0)
+    fun runRegion(): Int = sp.getInt("run_region", 0)
 
     var tutorialSeen: Boolean
         get() = sp.getBoolean("tutorial_seen", false)

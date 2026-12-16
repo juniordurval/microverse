@@ -138,6 +138,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 oy = (Math.random().toFloat() - 0.5f) * shakeAmount
             }
 
+            renderer.drawLandmarks(canvas, game, ox, oy)
             renderer.drawEntities(canvas, game, ox, oy)
             renderer.drawPlanet(canvas, game, ox, oy)
             renderer.drawParticles(canvas, game, ox, oy)

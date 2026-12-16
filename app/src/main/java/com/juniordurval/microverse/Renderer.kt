@@ -584,6 +584,56 @@ class Renderer {
 
     // ------------------------------------------------------------------
 
+    /** Los hitos: un faro en el corazon de cada region. */
+    fun drawLandmarks(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val sc = g.scale
+        for (l in g.landmarks) {
+            if (l.taken) continue
+            val x = (l.x - g.camX) * sc + cx
+            val y = (l.y - g.camY) * sc + cy
+            val rr = (120f * sc).coerceIn(14f, 150f)
+            if (x < -rr * 3 || x > canvas.width + rr * 3 || y < -rr * 3 || y > canvas.height + rr * 3) continue
+
+            paint.shader = RadialGradient(
+                x, y, rr * 2.4f,
+                intArrayOf(Color.argb(170, 255, 236, 170), Color.argb(70, 220, 170, 90), Color.TRANSPARENT),
+                floatArrayOf(0.12f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(x, y, rr * 2.4f, paint)
+            paint.shader = null
+
+            // Nucleo con pulso
+            val pulse = 1f + 0.12f * sin(time * 2.4f)
+            paint.color = Color.argb(240, 255, 246, 214)
+            canvas.drawCircle(x, y, rr * 0.5f * pulse, paint)
+
+            // Anillos de baliza
+            strokePaint.shader = null
+            strokePaint.strokeWidth = max(1.5f, rr * 0.07f)
+            for (i in 0 until 3) {
+                val ph = (time * 0.45f + i * 0.33f) % 1f
+                strokePaint.color = Color.argb(((1f - ph) * 150).toInt().coerceIn(0, 255), 255, 230, 160)
+                canvas.drawCircle(x, y, rr * (0.6f + ph * 1.8f), strokePaint)
+            }
+
+            canvas.save()
+            canvas.rotate(time * 18f, x, y)
+            strokePaint.color = Color.argb(150, 255, 225, 150)
+            strokePaint.strokeWidth = max(1f, rr * 0.06f)
+            for (i in 0 until 4) {
+                val a = i * 1.5708f
+                canvas.drawLine(
+                    x + cos(a) * rr * 0.9f, y + sin(a) * rr * 0.9f,
+                    x + cos(a) * rr * 1.5f, y + sin(a) * rr * 1.5f, strokePaint
+                )
+            }
+            canvas.restore()
+        }
+    }
+
     fun drawParticles(canvas: Canvas, g: Game, ox: Float, oy: Float) {
         val cx = canvas.width / 2f + ox
         val cy = canvas.height / 2f + oy

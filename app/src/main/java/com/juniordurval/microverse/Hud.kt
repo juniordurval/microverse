@@ -23,6 +23,7 @@ class Hud {
         typeface = Typeface.SANS_SERIF
     }
     private val r = RectF()
+    private val arrow = android.graphics.Path()
 
     val boostRect = RectF()
     val shieldRect = RectF()
@@ -181,7 +182,34 @@ class Hud {
         drawChip(canvas, pad + (chipW + gap) * 2, chipY, chipW, chipH, Kind.LIFE, g.life)
         drawChip(canvas, pad + (chipW + gap) * 3, chipY, chipW, chipH, Kind.CRYSTAL, g.crystal)
 
+        drawPulseBar(canvas, g)
+        drawCompass(canvas, g)
+        if (g.maxLevel >= Stage.PROTOPLANETA.minLevel) drawMinimap(canvas, g)
         drawPauseButton(canvas)
+
+        if (g.landmarkBanner > 0f) {
+            val a = (min(1f, g.landmarkBanner / 0.8f) * 255).toInt().coerceIn(0, 255)
+            text.textAlign = Paint.Align.CENTER
+            text.color = Color.argb(a, 255, 236, 170)
+            text.textSize = u * 6f
+            canvas.drawText("HITO ENCONTRADO", w / 2f, h * 0.30f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Color.argb(a, 230, 215, 180)
+            textThin.textSize = u * 4f
+            canvas.drawText(g.landmarkName, w / 2f, h * 0.34f, textThin)
+        }
+        if (g.gateWarning > 0f) {
+            val nx = g.nextRegion
+            if (nx != null) {
+                textThin.textAlign = Paint.Align.CENTER
+                textThin.color = Palette.DANGER
+                textThin.textSize = u * 3.8f
+                canvas.drawText(
+                    "Para entrar en ${nx.name} necesitas mas masa",
+                    w / 2f, h * 0.885f, textThin
+                )
+            }
+        }
         if (g.starving) {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.DANGER
@@ -240,6 +268,132 @@ class Hud {
             fill.color = Color.argb((g.levelFlash * 60).toInt().coerceIn(0, 255), 200, 180, 255)
             canvas.drawRect(0f, 0f, w, h, fill)
         }
+    }
+
+    /** El universo respira: cosecha, turbulencia, suceso. */
+    private fun drawPulseBar(canvas: Canvas, g: Game) {
+        val bw = w * 0.34f
+        val x0 = w / 2f - bw / 2f
+        val yy = top + u * 11.5f
+        val color = when (g.pulse) {
+            Game.Pulse.COSECHA -> Palette.LIFE
+            Game.Pulse.TURBULENCIA -> Palette.DANGER
+            Game.Pulse.SUCESO -> Palette.ENERGY
+        }
+        fill.shader = null
+        fill.color = Color.argb(70, 255, 255, 255)
+        r.set(x0, yy, x0 + bw, yy + u * 1.1f)
+        canvas.drawRoundRect(r, u * 0.6f, u * 0.6f, fill)
+        fill.color = color
+        r.set(x0, yy, x0 + bw * g.pulseFraction, yy + u * 1.1f)
+        canvas.drawRoundRect(r, u * 0.6f, u * 0.6f, fill)
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = color
+        textThin.textSize = u * 2.7f
+        canvas.drawText(g.pulse.title.uppercase(), w / 2f, yy - u * 1.2f, textThin)
+    }
+
+    /** Flecha en el borde: hacia donde merece la pena viajar. */
+    private fun drawCompass(canvas: Canvas, g: Game) {
+        val lm = g.pendingLandmark()
+        val tx: Float
+        val ty: Float
+        val label: String
+        val color: Int
+        if (lm != null) {
+            tx = lm.x; ty = lm.y
+            label = lm.region.landmark
+            color = Palette.ENERGY
+        } else {
+            val d = g.toFrontier
+            if (d < 0f) return
+            val dist = g.distanceFromCore.coerceAtLeast(1f)
+            tx = g.px / dist * (dist + d)
+            ty = g.py / dist * (dist + d)
+            label = g.nextRegion?.name ?: return
+            color = Palette.WATER
+        }
+        val dx = tx - g.px
+        val dy = ty - g.py
+        val dist = kotlin.math.hypot(dx, dy)
+        if (dist < 1f) return
+        val ang = kotlin.math.atan2(dy, dx)
+        val rad = min(w, h) * 0.38f
+        val cx = w / 2f + kotlin.math.cos(ang) * rad
+        val cy = h * 0.52f + kotlin.math.sin(ang) * rad
+
+        fill.shader = null
+        fill.color = Color.argb(110, 10, 12, 24)
+        canvas.drawCircle(cx, cy, u * 5.6f, fill)
+        canvas.save()
+        canvas.rotate(Math.toDegrees(ang.toDouble()).toFloat(), cx, cy)
+        fill.color = color
+        arrow.reset()
+        arrow.moveTo(cx + u * 3.4f, cy)
+        arrow.lineTo(cx - u * 2f, cy - u * 2.4f)
+        arrow.lineTo(cx - u * 0.7f, cy)
+        arrow.lineTo(cx - u * 2f, cy + u * 2.4f)
+        arrow.close()
+        canvas.drawPath(arrow, fill)
+        canvas.restore()
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = color
+        textThin.textSize = u * 2.6f
+        canvas.drawText("${(dist / 100f).toInt()}", cx, cy + u * 9f, textThin)
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 2.3f
+        canvas.drawText(label, cx, cy + u * 12f, textThin)
+    }
+
+    /** Minimapa: se desbloquea al llegar a protoplaneta. */
+    private fun drawMinimap(canvas: Canvas, g: Game) {
+        val rad = u * 12f
+        val cx = u * 5f + rad
+        val cy = h - u * 10f - rad
+        val span = 48000f
+
+        fill.shader = null
+        fill.color = Color.argb(150, 8, 10, 20)
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.strokeWidth = u * 0.4f
+        stroke.color = Color.argb(90, 150, 160, 200)
+        canvas.drawCircle(cx, cy, rad, stroke)
+
+        // Anillos de las regiones
+        stroke.strokeWidth = u * 0.3f
+        for (i in Regions.ALL.indices) {
+            val reg = Regions.ALL[i]
+            if (reg.innerRadius <= 0f) continue
+            val rr = rad * (reg.innerRadius / span)
+            if (rr > rad) continue
+            stroke.color = if (i <= g.maxRegionIndex + 1) Color.argb(110, 140, 180, 240)
+            else Color.argb(45, 120, 130, 160)
+            canvas.drawCircle(cx, cy, rr, stroke)
+        }
+
+        // Hitos pendientes
+        for (l in g.landmarks) {
+            if (l.taken) continue
+            val lx = cx + (l.x / span) * rad
+            val ly = cy + (l.y / span) * rad
+            if (kotlin.math.hypot(lx - cx, ly - cy) > rad) continue
+            fill.color = Palette.ENERGY
+            canvas.drawCircle(lx, ly, u * 0.9f, fill)
+        }
+
+        // Tu posicion
+        val px2 = cx + (g.px / span) * rad
+        val py2 = cy + (g.py / span) * rad
+        fill.color = Palette.CRYSTAL
+        canvas.drawCircle(px2.coerceIn(cx - rad, cx + rad), py2.coerceIn(cy - rad, cy + rad), u * 1.3f, fill)
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 2.4f
+        canvas.drawText("${(g.distanceFromCore / 100f).toInt()} del centro", cx, cy + rad + u * 4f, textThin)
     }
 
     private fun drawChip(canvas: Canvas, x: Float, y: Float, cw: Float, ch: Float, kind: Kind, value: Int) {
@@ -318,7 +472,7 @@ class Hud {
         val recs = prefs.records()
         val type = if (hasRun) {
             PlanetType.of(
-                lvl, Regions.indexForLevel(lvl),
+                lvl, prefs.runRegion(),
                 prefs.runWater(), prefs.runEnergy(), prefs.runLife(), prefs.runCrystal()
             )
         } else if (recs.isNotEmpty()) {
