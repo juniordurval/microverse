@@ -795,6 +795,125 @@ class Hud {
         PlanetType.VACIO -> "Mucho cristal, en el vacio infinito."
     }
 
+    // ------------------------------------------------------------------
+    // Tutorial
+    // ------------------------------------------------------------------
+
+    private class Page(val title: String, val lines: Array<String>, val resources: Boolean)
+
+    private val pages = arrayOf(
+        Page("MUEVE TU PLANETA", arrayOf(
+            "Arrastra el dedo en cualquier parte",
+            "de la pantalla y el planeta te sigue.",
+            "Al soltar, continua por inercia."
+        ), false),
+        Page("ABSORBE LO MAS PEQUENO", arrayOf(
+            "Todo lo menor que tu cae dentro de",
+            "tu campo gravitacional, el circulo",
+            "tenue que te rodea. Al crecer,",
+            "atraes desde mucho mas lejos."
+        ), false),
+        Page("ESQUIVA LO MAS GRANDE", arrayOf(
+            "Meteoritos, agujeros negros y cuerpos",
+            "mayores que tu te arrancan masa.",
+            "Cuanto mas evolucionado estas,",
+            "mas caro sale cada golpe."
+        ), false),
+        Page("LOS CUATRO RECURSOS", arrayOf(), true),
+        Page("NO DEJES DE COMER", arrayOf(
+            "Si pasas unos segundos sin absorber",
+            "nada, tu planeta se enfria y encoge",
+            "poco a poco. Nunca te quita la etapa",
+            "que ya alcanzaste, solo te empuja."
+        ), false),
+        Page("EVOLUCIONA", arrayOf(
+            "Asteroide, protoplaneta, planeta vivo,",
+            "evolucionado y mundo cosmico.",
+            "El cristal que juntes no se pierde",
+            "al morir: compra mejoras permanentes."
+        ), false)
+    )
+
+    val tutorialPages: Int get() = pages.size
+
+    fun drawTutorial(canvas: Canvas, page: Int) {
+        fill.shader = null
+        fill.color = Color.argb(235, 6, 8, 18)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        val p = pages[page.coerceIn(0, pages.size - 1)]
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("${page + 1} de ${pages.size}", w / 2f, top + u * 8f, textThin)
+
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.TEXT
+        text.textSize = u * 7f
+        canvas.drawText(p.title, w / 2f, h * 0.24f, text)
+
+        if (p.resources) {
+            drawResourceLegend(canvas)
+        } else {
+            textThin.color = Palette.TEXT
+            textThin.textSize = u * 4.2f
+            var yy = h * 0.36f
+            for (line in p.lines) {
+                canvas.drawText(line, w / 2f, yy, textThin)
+                yy += u * 6.2f
+            }
+        }
+
+        // Puntos de progreso
+        val dotY = h * 0.73f
+        val dotR = u * 1.4f
+        var dx = w / 2f - (pages.size - 1) * dotR * 3f / 2f
+        for (i in pages.indices) {
+            fill.color = if (i == page) Palette.CRYSTAL else Color.argb(70, 160, 160, 190)
+            canvas.drawCircle(dx, dotY, dotR, fill)
+            dx += dotR * 3f
+        }
+
+        val last = page >= pages.size - 1
+        drawBigButton(canvas, tutorialNextRect, if (last) "EMPEZAR" else "SIGUIENTE", Palette.CRYSTAL, 1f)
+        if (!last) {
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.6f
+            canvas.drawText("saltar", w / 2f, tutorialSkipRect.centerY() + u * 1.2f, textThin)
+        }
+    }
+
+    private fun drawResourceLegend(canvas: Canvas) {
+        val kinds = arrayOf(Kind.WATER, Kind.ENERGY, Kind.LIFE, Kind.CRYSTAL)
+        val names = arrayOf("AGUA", "ENERGIA", "VIDA", "CRISTAL")
+        val what = arrayOf(
+            "oceanos y ecosistemas",
+            "impulso y escudo",
+            "vegetacion y fauna",
+            "mejoras permanentes"
+        )
+        var yy = h * 0.34f
+        for (i in kinds.indices) {
+            val ix = w * 0.22f
+            Icons.draw(canvas, kinds[i], ix, yy, u * 4.2f, fill, Icons.colorFor(kinds[i]))
+            fill.style = Paint.Style.FILL
+            text.textAlign = Paint.Align.LEFT
+            text.color = Icons.colorFor(kinds[i])
+            text.textSize = u * 4.4f
+            canvas.drawText(names[i], w * 0.32f, yy - u * 0.4f, text)
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.2f
+            canvas.drawText(what[i], w * 0.32f, yy + u * 4f, textThin)
+            yy += u * 10f
+        }
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.4f
+        canvas.drawText("El polvo y las rocas solo dan masa y puntos.", w / 2f, yy + u * 1f, textThin)
+    }
+
     private fun drawBigButton(canvas: Canvas, rect: RectF, label: String, color: Int, pulse: Float) {
         fill.shader = null
         fill.color = Color.argb(
