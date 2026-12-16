@@ -39,6 +39,9 @@ class Hud {
     val helpRect = RectF()
     val vibrateRect = RectF()
     val dailyRect = RectF()
+    val reviveRect = RectF()
+    val declineRect = RectF()
+    val doubleRect = RectF()
     val pauseRect = RectF()
     val resumeRect = RectF()
     val exitRect = RectF()
@@ -104,6 +107,11 @@ class Hud {
         }
         recordsBackRect.set((w - u * 36f) / 2f, h * 0.84f, (w + u * 36f) / 2f, h * 0.84f + u * 12f)
         skinsBackRect.set((w - u * 36f) / 2f, h * 0.86f, (w + u * 36f) / 2f, h * 0.86f + u * 12f)
+
+        val rw2 = u * 60f
+        reviveRect.set((w - rw2) / 2f, h * 0.55f, (w + rw2) / 2f, h * 0.55f + u * 14f)
+        declineRect.set((w - u * 34f) / 2f, h * 0.70f, (w + u * 34f) / 2f, h * 0.70f + u * 10f)
+        doubleRect.set((w - u * 54f) / 2f, h * 0.625f, (w + u * 54f) / 2f, h * 0.625f + u * 11f)
 
         val ps = u * 9f
         pauseRect.set(w / 2f - ps / 2f, top + u * 1.5f, w / 2f + ps / 2f, top + u * 1.5f + ps)
@@ -281,6 +289,52 @@ class Hud {
             fill.color = Color.argb((g.levelFlash * 55).toInt().coerceIn(0, 255), 200, 180, 255)
             canvas.drawRect(0f, 0f, w, h, fill)
         }
+    }
+
+    /** La oferta de segunda oportunidad, antes de cerrar la partida. */
+    fun drawReviveOffer(canvas: Canvas, g: Game, adReady: Boolean) {
+        fill.shader = null
+        fill.color = Color.argb(205, 10, 4, 12)
+        canvas.drawRect(0f, 0f, w, h, fill)
+
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.DANGER
+        text.textSize = fitText(text, "PLANETA DESTRUIDO", w - u * 10f, u * 8f)
+        canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.26f, text)
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.8f
+        canvas.drawText(g.deathCause, w / 2f, h * 0.305f, textThin)
+
+        text.color = Palette.TEXT
+        text.textSize = u * 6f
+        canvas.drawText("Nivel ${g.maxLevel}  ·  ${formatScore(g.score)}", w / 2f, h * 0.38f, text)
+
+        textThin.color = Palette.TEXT
+        textThin.textSize = u * 4f
+        canvas.drawText("Vuelve con la mitad de tu masa", w / 2f, h * 0.45f, textThin)
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3.2f
+        canvas.drawText("una sola vez por partida", w / 2f, h * 0.485f, textThin)
+
+        if (adReady) {
+            val glow = 0.75f + 0.25f * sin(time * 4f)
+            drawBigButton(canvas, reviveRect, "CONTINUAR  ▸  VER ANUNCIO", Palette.LIFE, glow)
+        } else {
+            drawBigButton(canvas, reviveRect, "ANUNCIO NO DISPONIBLE", Color.argb(90, 150, 155, 180), 1f)
+        }
+        drawBigButton(canvas, declineRect, "NO, GRACIAS", Color.argb(130, 160, 165, 190), 1f)
+
+        // Cuenta atras
+        val frac = (g.reviveCountdown / 9f).coerceIn(0f, 1f)
+        val bw = u * 40f
+        r.set(w / 2f - bw / 2f, h * 0.805f, w / 2f - bw / 2f + bw * frac, h * 0.805f + u * 1.4f)
+        fill.color = Palette.DANGER
+        canvas.drawRoundRect(r, u * 0.7f, u * 0.7f, fill)
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3f
+        canvas.drawText("${g.reviveCountdown.toInt() + 1} s", w / 2f, h * 0.845f, textThin)
     }
 
     private fun drawBanner(canvas: Canvas, title: String, sub: String, y: Float, c1: Int, c2: Int) {
@@ -754,6 +808,16 @@ class Hud {
             text.color = Palette.ENERGY
             text.textSize = u * 4.4f
             canvas.drawText("NUEVO RECORD", w / 2f, h * 0.648f, text)
+        }
+
+        if (g.canDoubleReward) {
+            val glow = 0.75f + 0.25f * sin(time * 3.4f)
+            drawBigButton(canvas, doubleRect, "DOBLAR CRISTAL  ▸  ANUNCIO", Palette.ENERGY, glow)
+        } else if (g.rewardDoubled) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.ENERGY
+            textThin.textSize = u * 3.4f
+            canvas.drawText("recompensa doblada", w / 2f, doubleRect.centerY(), textThin)
         }
 
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)

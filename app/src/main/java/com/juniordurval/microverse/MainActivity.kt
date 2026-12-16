@@ -2,8 +2,13 @@ package com.juniordurval.microverse
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -12,6 +17,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : Activity() {
 
     private lateinit var view: GameView
+    private lateinit var root: FrameLayout
+    private var banner: AdView? = null
+    private var ads: Ads? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -19,14 +27,55 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         view = GameView(this)
-        setContentView(view)
+        root = FrameLayout(this)
+        root.addView(
+            view,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        // Banner solo en el menu: durante la partida no se interrumpe nunca.
+        try {
+            val prefs = Prefs(this)
+            val manager = Ads(this, prefs)
+            manager.init()
+            ads = manager
+            view.ads = manager
+
+            val ad = AdView(this)
+            ad.adUnitId = AdIds.banner
+            ad.setAdSize(AdSize.BANNER)
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ad.layoutParams = lp
+            ad.visibility = View.GONE
+            root.addView(ad)
+            ad.loadAd(AdRequest.Builder().build())
+            banner = ad
+        } catch (t: Throwable) {
+            banner = null
+        }
+
+        view.onPhase = { phase ->
+            banner?.visibility = when (phase) {
+                Phase.MENU, Phase.SHOP, Phase.RECORDS, Phase.SKINS -> View.VISIBLE
+                else -> View.GONE
+            }
+        }
+
+        setContentView(root)
 
         val controller = WindowInsetsControllerCompat(window, view)
         controller.hide(WindowInsetsCompat.Type.systemBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
@@ -37,16 +86,20 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        banner?.resume()
+        ads?.preload()
         view.resume()
         hideBars()
     }
 
     override fun onPause() {
+        banner?.pause()
         view.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        banner?.destroy()
         view.destroy()
         super.onDestroy()
     }

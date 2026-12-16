@@ -25,6 +25,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var deadAt = 0L
 
     private var controlPointer = -1
+    /** Lo inyecta MainActivity: los anuncios necesitan la Activity. */
+    var ads: Ads? = null
+    var onPhase: ((Phase) -> Unit)? = null
+    private var lastPhase: Phase? = null
     private var topInset = 0f
     private var bottomInset = 0f
 
@@ -116,6 +120,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
             if (game.phase == Phase.PLAYING) ambient.setRegion(game.regionIndex) else ambient.stop()
 
+            val ph = game.phase
+            if (ph != lastPhase) {
+                lastPhase = ph
+                post { onPhase?.invoke(ph) }
+            }
+
             drawFrame()
 
             val elapsed = (System.nanoTime() - now) / 1_000_000L
@@ -162,11 +172,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     hud.drawPaused(canvas, game)
                 }
                 Phase.DEAD -> {
-                    if (game.dying) {
-                        hud.drawPlaying(canvas, game)
-                    } else {
-                        hud.drawPlaying(canvas, game)
-                        hud.drawDead(canvas, game, prefs)
+                    hud.drawPlaying(canvas, game)
+                    if (!game.dying) {
+                        if (game.awaitingRevive) {
+                            hud.drawReviveOffer(canvas, game, ads?.rewardedReady == true)
+                        } else {
+                            hud.drawDead(canvas, game, prefs)
+                        }
                     }
                 }
             }
@@ -270,8 +282,27 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 ) {
                     val x = event.x
                     val y = event.y
-                    if (hud.retryRect.contains(x, y)) game.start()
-                    else if (hud.menuRect.contains(x, y)) game.toMenu()
+                    if (game.awaitingRevive) {
+                        if (hud.reviveRect.contains(x, y)) {
+                            val a = ads
+                            if (a != null && a.rewardedReady) {
+                                a.showRewarded({ game.reviveFromAd() }, { })
+                            }
+                        } else if (hud.declineRect.contains(x, y)) {
+                            game.finalizeDeath()
+                        }
+                    } else if (hud.doubleRect.contains(x, y) && game.canDoubleReward) {
+                        val a = ads
+                        if (a != null && a.rewardedReady) {
+                            a.showRewarded({ game.doubleReward() }, { })
+                        }
+                    } else if (hud.retryRect.contains(x, y)) {
+                        val a = ads
+                        if (a != null) a.maybeShowInterstitial { game.start() } else game.start()
+                    } else if (hud.menuRect.contains(x, y)) {
+                        val a = ads
+                        if (a != null) a.maybeShowInterstitial { game.toMenu() } else game.toMenu()
+                    }
                 }
                 return true
             }

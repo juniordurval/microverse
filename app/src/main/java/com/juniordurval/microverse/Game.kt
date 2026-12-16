@@ -50,6 +50,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
     var width = 1080f
     var height = 1920f
 
+    @Volatile
     var phase = Phase.MENU
         private set
 
@@ -345,6 +346,15 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
     // --- Muerte ---
     var deathCause: String = ""; private set
     var lastReward: RunReward? = null; private set
+
+    // --- Segunda oportunidad por anuncio ---
+    @Volatile var awaitingRevive = false; private set
+    @Volatile private var deathFinalized = false
+    var adReviveUsed = false; private set
+    var rewardDoubled = false; private set
+    var reviveCountdown = 0f; private set
+    val canDoubleReward: Boolean
+        get() = !rewardDoubled && (lastReward?.total ?: 0) > 0
     private var lastDamageAt = -99f
     private var lastHitKind: Kind? = null
 
@@ -461,6 +471,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         for (f in floats) f.alive = false
         hitStop = 0f
         deathAnim = 0f
+        awaitingRevive = false
+        deathFinalized = false
+        adReviveUsed = false
+        rewardDoubled = false
+        reviveCountdown = 0f
+        lastReward = null
         noHitTime = 0f
         missionBanner = 0f
         rnd = Random(System.nanoTime())
@@ -514,6 +530,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         crystal = prefs.runCrystal()
         bestCombo = prefs.runBestCombo()
         maxRegionIndex = prefs.runRegion()
+        awaitingRevive = false
+        deathFinalized = false
+        adReviveUsed = false
+        rewardDoubled = false
+        lastReward = null
         combo = 0; comboTimer = 0f
         invuln = 2.5f; shieldTime = 0f; boostTime = 0f; boostCooldown = 0f
         hungerTimer = 0f
@@ -667,6 +688,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         if (shake > 0f) shake = max(0f, shake - dt * 2.4f)
 
         if (phase == Phase.PAUSED) return
+
+        if (phase == Phase.DEAD && awaitingRevive && deathAnim <= 0f) {
+            reviveCountdown -= dtRaw
+            if (reviveCountdown <= 0f) finalizeDeath()
+        }
 
         if (phase != Phase.PLAYING) {
             updateParticles(dt)
@@ -1114,6 +1140,18 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         emit(px, py, Palette.DANGER, 90, 440f)
         emit(px, py, Palette.ROCK, 70, 300f)
         sfx.death()
+
+        // Si queda una segunda oportunidad, la partida no se cierra todavia.
+        awaitingRevive = !adReviveUsed
+        reviveCountdown = 9f
+        if (!awaitingRevive) finalizeDeath()
+    }
+
+    /** Cierra la partida de verdad: puntua, guarda el registro y paga. */
+    fun finalizeDeath() {
+        if (deathFinalized) return
+        deathFinalized = true
+        awaitingRevive = false
         prefs.clearSavedRun()
         prefs.submit(score, maxLevel, crystal)
         lastReward = prefs.finishRun(score, crystal)
@@ -1124,6 +1162,41 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 System.currentTimeMillis(), planetType.name
             )
         )
+    }
+
+    /** El jugador vio el anuncio: vuelve con la mitad de lo que llego a tener. */
+    fun reviveFromAd() {
+        if (phase != Phase.DEAD || deathFinalized) return
+        adReviveUsed = true
+        awaitingRevive = false
+        deathAnim = 0f
+        phase = Phase.PLAYING
+        mass = kotlin.math.max(2.6f, peakMass * 0.5f)
+        invuln = 4f
+        shieldTime = 4f
+        hungerTimer = 0f
+        combo = 0
+        comboTimer = 0f
+        shake = 1f
+        announce("Segunda oportunidad")
+        haptics.big()
+        sfx.evolve()
+        emit(px, py, Palette.CRYSTAL, 70, 400f)
+        var i = 0
+        while (i < entities.size) {
+            val e = entities[i]
+            if (e.hazard && e.distanceTo(px, py) < gravityRadius * 3.2f) entities.removeAt(i) else i++
+        }
+    }
+
+    /** El jugador vio el anuncio: se lleva el doble de cristal. */
+    fun doubleReward() {
+        val rw = lastReward ?: return
+        if (rewardDoubled || rw.total <= 0) return
+        rewardDoubled = true
+        prefs.addCrystal(rw.total)
+        haptics.big()
+        sfx.levelUp()
     }
 
     /** Segunda oportunidad: recupera parte de la masa alcanzada y limpia el peligro. */
