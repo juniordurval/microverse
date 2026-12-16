@@ -345,6 +345,64 @@ class Renderer {
         canvas.drawCircle(x, y, r * 0.98f, paint)
     }
 
+    private val rivalTones = intArrayOf(
+        Color.rgb(196, 86, 92),
+        Color.rgb(176, 110, 58),
+        Color.rgb(132, 96, 176),
+        Color.rgb(96, 140, 128)
+    )
+
+    /** Un planeta rival: se parece a ti, y por eso da miedo. */
+    private fun drawRival(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {
+        val base = rivalTones[e.hue % rivalTones.size]
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(44, Color.red(base), Color.green(base), Color.blue(base))
+        canvas.drawCircle(x, y, r * 1.7f, paint)
+
+        paint.shader = RadialGradient(
+            x - r * 0.33f, y - r * 0.35f, r * 1.5f,
+            intArrayOf(lighten(base), base, darken(base, 0.45f)),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, r, paint)
+        paint.shader = null
+
+        canvas.save()
+        path.reset()
+        path.addCircle(x, y, r, Path.Direction.CW)
+        canvas.clipPath(path)
+        paint.color = Color.argb(80, 0, 0, 0)
+        for (i in 0 until 4) {
+            val a = e.spin * 0.5f + i * 1.6f
+            canvas.drawCircle(x + cos(a) * r * 0.45f, y + sin(a) * r * 0.4f, r * 0.26f, paint)
+        }
+        paint.color = Color.argb(120, 0, 0, 8)
+        canvas.drawCircle(x + r * 0.5f, y + r * 0.48f, r * 1.02f, paint)
+        canvas.restore()
+
+        strokePaint.shader = null
+        strokePaint.color = Color.argb(190, 255, 110, 100)
+        strokePaint.strokeWidth = max(1.2f, r * 0.07f)
+        canvas.save()
+        canvas.rotate(time * 28f, x, y)
+        for (i in 0 until 6) {
+            val a = i * 1.047f
+            canvas.drawLine(
+                x + cos(a) * r * 1.22f, y + sin(a) * r * 1.22f,
+                x + cos(a) * r * 1.5f, y + sin(a) * r * 1.5f, strokePaint
+            )
+        }
+        canvas.restore()
+    }
+
+    private fun lighten(c: Int): Int = Color.rgb(
+        (Color.red(c) + 70).coerceAtMost(255),
+        (Color.green(c) + 70).coerceAtMost(255),
+        (Color.blue(c) + 70).coerceAtMost(255)
+    )
+
     private fun drawChest(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {
         paint.shader = null
         paint.color = Color.argb(80, 181, 105, 245)
