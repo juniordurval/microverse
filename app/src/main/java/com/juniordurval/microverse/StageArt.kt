@@ -131,9 +131,9 @@ object StageArt {
                 val d = r * (0.12f + (i % 3) * 0.24f)
                 canvas.drawCircle(x + cos(a) * d, y + sin(a * 0.8f) * d * 0.8f, r * (0.2f + (i % 3) * 0.08f), paint)
             }
-            paint.color = Color.argb(210, 232, 242, 255)
-            canvas.drawCircle(x, y - r * 0.95f, r * 0.4f, paint)
-            canvas.drawCircle(x, y + r * 0.97f, r * 0.34f, paint)
+            paint.color = Color.argb(205, 236, 245, 255)
+            canvas.drawCircle(x, y - r * 1.06f, r * 0.36f, paint)
+            canvas.drawCircle(x, y + r * 1.09f, r * 0.30f, paint)
             if (stage.ordinal >= Stage.PLANETA_VIVO.ordinal) {
                 paint.color = Color.argb(55, 255, 255, 255)
                 for (i in 0 until 3) {

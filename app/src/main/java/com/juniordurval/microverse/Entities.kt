@@ -4,7 +4,7 @@ import kotlin.math.hypot
 import kotlin.random.Random
 
 enum class Kind {
-    DUST, WATER, ENERGY, LIFE, CRYSTAL, ASTEROID, METEOR, COMET, STAR, BLACKHOLE, CHEST
+    DUST, WATER, ENERGY, LIFE, CRYSTAL, ASTEROID, METEOR, COMET, STAR, BLACKHOLE, CHEST, RIVAL
 }
 
 class Entity(
@@ -22,6 +22,9 @@ class Entity(
     @JvmField var spinSpeed: Float = 0f
     @JvmField var age: Float = 0f
     @JvmField var pulled: Boolean = false
+    /** Masa propia de los cuerpos que crecen: agujeros negros y planetas rivales. */
+    @JvmField var ownMass: Float = 0f
+    @JvmField var hue: Int = 0
 
     /** Los objetos peligrosos nunca se absorben: se esquivan. */
     val hazard: Boolean
@@ -76,6 +79,10 @@ object Spawner {
                 Entity(kind, x, y, 0f, 0f, r, 0f, rnd.nextInt())
             }
             Kind.CHEST -> Entity(kind, x, y, 0f, 0f, 14f, 0.5f, rnd.nextInt())
+            Kind.RIVAL -> {
+                val r = s * (0.55f + rnd.nextFloat() * 0.5f)
+                Entity(kind, x, y, 0f, 0f, r, r * 0.06f, rnd.nextInt())
+            }
         }
         e.spinSpeed = (rnd.nextFloat() - 0.5f) * 1.4f
         e.spin = rnd.nextFloat() * 6.283f

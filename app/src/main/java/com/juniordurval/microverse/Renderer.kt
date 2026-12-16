@@ -153,6 +153,7 @@ class Renderer {
                 Kind.STAR -> drawStar(canvas, x, y, r)
                 Kind.BLACKHOLE -> drawBlackHole(canvas, x, y, r)
                 Kind.CHEST -> drawChest(canvas, x, y, r, e)
+                Kind.RIVAL -> drawRival(canvas, x, y, r, e)
             }
         }
     }
@@ -295,31 +296,53 @@ class Renderer {
     }
 
     private fun drawBlackHole(canvas: Canvas, x: Float, y: Float, r: Float) {
+        paint.style = Paint.Style.FILL
+
+        // Lente gravitacional: el espacio se curva alrededor
         paint.shader = RadialGradient(
-            x, y, r * 3.2f,
-            intArrayOf(Color.TRANSPARENT, Color.argb(120, 120, 60, 190), Color.TRANSPARENT),
-            floatArrayOf(0.32f, 0.52f, 1f),
+            x, y, r * 4f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(70, 70, 30, 120), Color.argb(26, 40, 20, 80), Color.TRANSPARENT),
+            floatArrayOf(0.2f, 0.42f, 0.66f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(x, y, r * 3.2f, paint)
+        canvas.drawCircle(x, y, r * 4f, paint)
         paint.shader = null
-        // Anillos de distorsion
-        strokePaint.shader = null
-        for (i in 1..3) {
-            strokePaint.color = Color.argb(60 - i * 14, 190, 140, 255)
-            strokePaint.strokeWidth = max(1f, r * 0.06f)
-            canvas.drawCircle(x, y, r * (1f + i * 0.35f), strokePaint)
-        }
-        // Disco de acrecion
+
+        // Disco de acrecion: materia cayendo en espiral
         canvas.save()
-        canvas.rotate(time * 30f, x, y)
-        oval.set(x - r * 1.75f, y - r * 0.5f, x + r * 1.75f, y + r * 0.5f)
-        strokePaint.color = Color.argb(200, 225, 150, 255)
-        strokePaint.strokeWidth = max(1.5f, r * 0.16f)
-        canvas.drawOval(oval, strokePaint)
+        canvas.rotate(time * 42f, x, y)
+        for (i in 0 until 3) {
+            val rx = r * (1.9f + i * 0.5f)
+            val ry = rx * (0.22f + i * 0.04f)
+            oval.set(x - rx, y - ry, x + rx, y + ry)
+            strokePaint.shader = null
+            strokePaint.color = when (i) {
+                0 -> Color.argb(225, 255, 196, 120)
+                1 -> Color.argb(150, 255, 140, 90)
+                else -> Color.argb(85, 200, 110, 190)
+            }
+            strokePaint.strokeWidth = max(1.5f, r * (0.17f - i * 0.04f))
+            canvas.drawOval(oval, strokePaint)
+        }
         canvas.restore()
+
+        // Materia espiralando hacia el horizonte
+        paint.shader = null
+        for (i in 0 until 10) {
+            val ph = (time * 0.6f + i * 0.1f) % 1f
+            val dd = r * (3.2f - ph * 2.2f)
+            val aa = time * 1.6f + i * 0.63f + ph * 5f
+            paint.color = Color.argb(((1f - ph) * 190).toInt().coerceIn(0, 255), 255, 190, 140)
+            canvas.drawCircle(x + cos(aa) * dd, y + sin(aa) * dd * 0.55f, max(0.8f, r * 0.05f), paint)
+        }
+
+        // Anillo de fotones y horizonte de sucesos
+        strokePaint.shader = null
+        strokePaint.color = Color.argb(240, 255, 232, 190)
+        strokePaint.strokeWidth = max(1.2f, r * 0.055f)
+        canvas.drawCircle(x, y, r * 1.02f, strokePaint)
         paint.color = Color.BLACK
-        canvas.drawCircle(x, y, r * 0.78f, paint)
+        canvas.drawCircle(x, y, r * 0.98f, paint)
     }
 
     private fun drawChest(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {

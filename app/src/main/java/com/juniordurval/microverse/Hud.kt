@@ -89,7 +89,7 @@ class Hud {
         skinsBackRect.set((w - u * 36f) / 2f, h * 0.86f, (w + u * 36f) / 2f, h * 0.86f + u * 12f)
 
         val ps = u * 9f
-        pauseRect.set(w / 2f - ps / 2f, top + u * 1f, w / 2f + ps / 2f, top + u * 1f + ps)
+        pauseRect.set(w / 2f - ps / 2f, top + u * 1.5f, w / 2f + ps / 2f, top + u * 1.5f + ps)
 
         val bw2 = u * 50f
         resumeRect.set((w - bw2) / 2f, h * 0.48f, (w + bw2) / 2f, h * 0.48f + u * 13f)
@@ -172,8 +172,10 @@ class Hud {
         fill.color = Palette.CRYSTAL
         canvas.drawRoundRect(r, barH, barH, fill)
 
+        drawPulseBar(canvas, g, barY + u * 3.4f)
+
         // Recursos
-        val chipY = barY + u * 5f
+        val chipY = barY + u * 8.4f
         val chipH = u * 7f
         val gap = u * 2f
         val chipW = (w - pad * 2 - gap * 3) / 4f
@@ -182,10 +184,24 @@ class Hud {
         drawChip(canvas, pad + (chipW + gap) * 2, chipY, chipW, chipH, Kind.LIFE, g.life)
         drawChip(canvas, pad + (chipW + gap) * 3, chipY, chipW, chipH, Kind.CRYSTAL, g.crystal)
 
-        drawPulseBar(canvas, g)
         drawCompass(canvas, g)
         if (g.maxLevel >= Stage.PROTOPLANETA.minLevel) drawMinimap(canvas, g)
         drawPauseButton(canvas)
+
+        val rival = g.biggestRival
+        if (rival != null) {
+            val mine = g.planetRadius
+            val theirs = rival.radius
+            val winning = mine >= theirs
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = if (winning) Palette.LIFE else Palette.DANGER
+            textThin.textSize = u * 3.2f
+            val pct = (theirs / mine.coerceAtLeast(0.01f) * 100f).toInt()
+            canvas.drawText(
+                if (winning) "rival al $pct% de tu tamano" else "RIVAL MAYOR QUE TU  $pct%",
+                w / 2f, h * 0.955f, textThin
+            )
+        }
 
         if (g.landmarkBanner > 0f) {
             val a = (min(1f, g.landmarkBanner / 0.8f) * 255).toInt().coerceIn(0, 255)
@@ -271,10 +287,9 @@ class Hud {
     }
 
     /** El universo respira: cosecha, turbulencia, suceso. */
-    private fun drawPulseBar(canvas: Canvas, g: Game) {
-        val bw = w * 0.34f
-        val x0 = w / 2f - bw / 2f
-        val yy = top + u * 11.5f
+    private fun drawPulseBar(canvas: Canvas, g: Game, yy: Float) {
+        val bw = w * 0.46f
+        val x0 = w - u * 5f - bw
         val color = when (g.pulse) {
             Game.Pulse.COSECHA -> Palette.LIFE
             Game.Pulse.TURBULENCIA -> Palette.DANGER
@@ -287,10 +302,10 @@ class Hud {
         fill.color = color
         r.set(x0, yy, x0 + bw * g.pulseFraction, yy + u * 1.1f)
         canvas.drawRoundRect(r, u * 0.6f, u * 0.6f, fill)
-        textThin.textAlign = Paint.Align.CENTER
+        textThin.textAlign = Paint.Align.LEFT
         textThin.color = color
         textThin.textSize = u * 2.7f
-        canvas.drawText(g.pulse.title.uppercase(), w / 2f, yy - u * 1.2f, textThin)
+        canvas.drawText(g.pulse.title.uppercase(), u * 5f, yy + u * 1.1f, textThin)
     }
 
     /** Flecha en el borde: hacia donde merece la pena viajar. */

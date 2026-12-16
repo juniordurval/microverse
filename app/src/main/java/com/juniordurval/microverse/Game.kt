@@ -140,6 +140,70 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     var scarcity = 0f; private set
     val starving: Boolean get() = hungerTimer > HUNGER_GRACE
 
+    // --- Planetas rivales ---
+    private var rivalTimer = 24f
+
+    val biggestRival: Entity?
+        get() {
+            var best: Entity? = null
+            for (e in entities) {
+                if (e.kind != Kind.RIVAL) continue
+                if (best == null || e.radius > best!!.radius) best = e
+            }
+            return best
+        }
+
+    private fun manageRivals(dt: Float) {
+        if (level < 6) return
+        rivalTimer -= dt
+        var count = 0
+        for (e in entities) if (e.kind == Kind.RIVAL) count++
+        if (rivalTimer > 0f || count >= 2) return
+        rivalTimer = 30f + rnd.nextFloat() * 25f
+        val a = rnd.nextFloat() * 6.2832f
+        val d = visibleWorldRadius() * 1.15f
+        val e = Spawner.create(Kind.RIVAL, camX + cos(a) * d, camY + sin(a) * d, planetRadius, rnd)
+        e.ownMass = mass * (0.5f + rnd.nextFloat() * 0.5f)
+        e.radius = (16f * e.ownMass.pow(1f / 3f)).coerceAtLeast(8f)
+        e.hue = rnd.nextInt(4)
+        entities.add(e)
+        announce("Un planeta rival te ha visto")
+    }
+
+    /** El rival caza recursos, crece y te disputa el espacio. */
+    private fun updateRival(e: Entity, dt: Float) {
+        var tx = px
+        var ty = py
+        var bestD = Float.MAX_VALUE
+        for (o in entities) {
+            if (o === e || o.hazard || o.kind == Kind.RIVAL) continue
+            if (o.radius >= e.radius * 0.9f) continue
+            val d = hypot(o.x - e.x, o.y - e.y)
+            if (d < bestD) { bestD = d; tx = o.x; ty = o.y }
+        }
+        val dx = tx - e.x
+        val dy = ty - e.y
+        val d = hypot(dx, dy).coerceAtLeast(0.001f)
+        val sp = 120f + e.radius * 3f
+        e.vx += (dx / d * sp - e.vx) * (1f - exp(-2.2f * dt))
+        e.vy += (dy / d * sp - e.vy) * (1f - exp(-2.2f * dt))
+
+        // Come lo que alcanza
+        var i = 0
+        while (i < entities.size) {
+            val o = entities[i]
+            if (o === e || o.kind == Kind.RIVAL || o.hazard) { i++; continue }
+            if (o.radius >= e.radius * 0.9f) { i++; continue }
+            if (hypot(o.x - e.x, o.y - e.y) < e.radius + o.radius * 0.4f) {
+                e.ownMass += o.mass
+                e.radius = (16f * e.ownMass.pow(1f / 3f)).coerceAtLeast(8f)
+                entities.removeAt(i)
+                continue
+            }
+            i++
+        }
+    }
+
     // --- Hitos: un tesoro en el corazon de cada region ---
     class Landmark(val x: Float, val y: Float, val region: Region, var taken: Boolean = false)
 
@@ -308,6 +372,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         eventTimer = 18f
         pulse = Pulse.COSECHA
         pulseTimer = Pulse.COSECHA.seconds
+        rivalTimer = 24f
         maxRegionIndex = 0
         landmarkBanner = 0f
         gateWarning = 0f
@@ -365,6 +430,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         eventTimer = 18f
         pulse = Pulse.COSECHA
         pulseTimer = Pulse.COSECHA.seconds
+        rivalTimer = 24f
         maxRegionIndex = 0
         landmarkBanner = 0f
         gateWarning = 0f
@@ -540,6 +606,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         }
         if (landmarkBanner > 0f) landmarkBanner -= dt
         updateEntities(dt)
+        meteorImpacts(dt)
+        manageRivals(dt)
         updateParticles(dt)
         manageSpawning(dt)
         updateEvents(dt)
@@ -593,10 +661,19 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         val d = distanceFromCore
         val edge = nx.innerRadius - 40f
         if (d < edge || mass >= nx.gateMass) return
+        // Clavar la posicion en la barrera: empujar la velocidad no bastaba,
+        // el control por arrastre la sobreescribia cada fotograma.
         val inv = 1f / d.coerceAtLeast(1f)
-        val push = 520f + (d - edge).coerceAtLeast(0f) * 26f
-        pvx -= px * inv * push * dt
-        pvy -= py * inv * push * dt
+        val nxv = px * inv
+        val nyv = py * inv
+        px = nxv * edge
+        py = nyv * edge
+        val outward = pvx * nxv + pvy * nyv
+        if (outward > 0f) {
+            pvx -= nxv * outward
+            pvy -= nyv * outward
+        }
+        shake = kotlin.math.max(shake, 0.35f)
         if (gateWarning <= 0f) {
             gateWarning = 3f
             announce("Frontera sellada: necesitas mas masa")
@@ -639,11 +716,14 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
                 }
             }
 
+            if (e.kind == Kind.RIVAL) updateRival(e, dt)
+
             val dx = px - e.x
             val dy = py - e.y
             val dist = hypot(dx, dy).coerceAtLeast(0.001f)
 
             if (e.kind == Kind.BLACKHOLE) {
+                devourAround(e, dt)
                 // El agujero negro atrae al jugador.
                 val reach = e.radius * 6f
                 if (dist < reach) {
@@ -715,6 +795,81 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         scarcity += (want - scarcity) * k
     }
 
+    /** Un agujero negro se traga todo lo que entra en su horizonte, y engorda. */
+    private fun devourAround(bh: Entity, dt: Float) {
+        val reach = bh.radius * 5.5f
+        var i = 0
+        while (i < entities.size) {
+            val o = entities[i]
+            if (o === bh || o.kind == Kind.BLACKHOLE) { i++; continue }
+            val dx = bh.x - o.x
+            val dy = bh.y - o.y
+            val d = hypot(dx, dy)
+            if (d > reach) { i++; continue }
+            val f = (1f - d / reach).pow(1.5f) * 1400f
+            o.vx += dx / d.coerceAtLeast(0.001f) * f * dt
+            o.vy += dy / d.coerceAtLeast(0.001f) * f * dt
+            if (d < bh.radius * 0.85f) {
+                bh.radius += (o.radius * 0.06f).coerceAtMost(3.2f)
+                emit(o.x, o.y, Palette.VOID, 4, 90f)
+                entities.removeAt(i)
+                continue
+            }
+            i++
+        }
+    }
+
+    /** Un meteorito no solo te golpea a ti: revienta contra lo que encuentre. */
+    private fun meteorImpacts(dt: Float) {
+        var i = 0
+        while (i < entities.size) {
+            val m = entities[i]
+            if (m.kind != Kind.METEOR) { i++; continue }
+            var exploded = false
+            for (o in entities) {
+                if (o === m) continue
+                if (o.kind == Kind.METEOR || o.kind == Kind.DUST || o.kind == Kind.BLACKHOLE) continue
+                val d = hypot(m.x - o.x, m.y - o.y)
+                if (d > m.radius + o.radius * 0.8f) continue
+                explode(m.x, m.y, m.radius)
+                when (o.kind) {
+                    Kind.RIVAL -> {
+                        o.ownMass *= 0.78f
+                        o.radius = (16f * o.ownMass.pow(1f / 3f)).coerceAtLeast(8f)
+                        if (o.ownMass < 1.2f) o.alive = false
+                    }
+                    Kind.ASTEROID -> {
+                        o.radius *= 0.6f
+                        if (o.radius < 6f) o.alive = false
+                    }
+                    else -> o.alive = false
+                }
+                exploded = true
+                break
+            }
+            if (exploded) {
+                entities.removeAt(i)
+            } else {
+                i++
+            }
+        }
+    }
+
+    private fun explode(x: Float, y: Float, r: Float) {
+        emit(x, y, Palette.DANGER, 20, 260f)
+        emit(x, y, Palette.ENERGY, 12, 190f)
+        val reach = r * 3.4f
+        for (o in entities) {
+            val d = hypot(o.x - x, o.y - y)
+            if (d > reach || d < 0.001f) continue
+            val f = (1f - d / reach) * 520f
+            o.vx += (o.x - x) / d * f
+            o.vy += (o.y - y) / d * f
+        }
+        if (hypot(px - x, py - y) < reach) shake = kotlin.math.max(shake, 0.6f)
+        sfx.impact()
+    }
+
     private fun absorbable(e: Entity): Boolean {
         if (e.hazard) return false
         return e.radius < planetRadius * 0.92f
@@ -740,6 +895,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             Kind.CHEST -> {
                 water += 6; energy += 6; life += 6; crystal += 2
                 emit(e.x, e.y, Palette.CRYSTAL, 28, 240f)
+            }
+            Kind.RIVAL -> {
+                crystal += 4
+                energy += 15
+                score += 600
+                emit(e.x, e.y, Palette.DANGER, 34, 300f)
+                announce("Has devorado a un rival")
             }
             Kind.ASTEROID -> emit(e.x, e.y, Palette.ROCK, 12, 170f)
             else -> emit(e.x, e.y, Palette.DUST, 5, 110f)
