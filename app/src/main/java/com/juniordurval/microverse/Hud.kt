@@ -405,12 +405,11 @@ class Hud {
         val ang = kotlin.math.atan2(dy, dx)
 
         // Interseccion con un marco interior: la flecha vive en el borde
-        val cxC = w / 2f
-        val cyC = cyMid
-        val halfW = w / 2f - u * 13f
         val topBand = top + u * 34f
         val botBand = h - bottomPad - u * 20f
-        val cyMid = (topBand + botBand) / 2f
+        val cxC = w / 2f
+        val cyC = (topBand + botBand) / 2f
+        val halfW = w / 2f - u * 13f
         val halfH = ((botBand - topBand) / 2f).coerceAtLeast(u * 10f)
         val ca = kotlin.math.cos(ang)
         val sa = kotlin.math.sin(ang)
