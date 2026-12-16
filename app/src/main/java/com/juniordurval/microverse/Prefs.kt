@@ -9,13 +9,39 @@ class RunRecord(
     val level: Int,
     val stage: String,
     val crystal: Int,
-    val whenMillis: Long
+    val whenMillis: Long,
+    val type: String = PlanetType.ROCOSO.name
 )
+
+/** Lo que deja una partida al terminar. */
+class RunReward(
+    val coinsFromScore: Int,
+    val crystalCollected: Int,
+    val milestoneCrystal: Int,
+    val milestonesReached: List<String>
+) {
+    val total: Int get() = coinsFromScore + crystalCollected + milestoneCrystal
+}
+
+/** Metas de puntuacion acumulada. Cada una paga cristal una sola vez. */
+object Milestones {
+    val SCORES = longArrayOf(10_000L, 50_000L, 200_000L, 500_000L, 1_000_000L, 2_500_000L)
+    val REWARDS = intArrayOf(10, 30, 120, 300, 700, 1800)
+
+    fun label(i: Int): String {
+        val v = SCORES[i]
+        return if (v >= 1_000_000L) "${v / 1_000_000L} millon de puntos"
+        else "${v / 1000L} mil puntos"
+    }
+}
 
 class Prefs(context: Context) {
 
     companion object {
         const val MAX_RECORDS = 5
+
+        /** Puntos necesarios para ganar un cristal al terminar la partida. */
+        const val POINTS_PER_COIN = 2000
     }
 
     private val sp: SharedPreferences =
@@ -57,6 +83,81 @@ class Prefs(context: Context) {
         runs += 1
     }
 
+    // ------------------------------------------------------------------
+    // Economia: los puntos se convierten en cristal, y las metas pagan extra
+    // ------------------------------------------------------------------
+
+    var totalScore: Long
+        get() = sp.getLong("total_score", 0L)
+        private set(v) = sp.edit().putLong("total_score", v).apply()
+
+    var milestonesClaimed: Int
+        get() = sp.getInt("milestones", 0)
+        private set(v) = sp.edit().putInt("milestones", v).apply()
+
+    /** Fichas: moneda premium, se compra o se gana en metas grandes. */
+    var cores: Int
+        get() = sp.getInt("cores", 0)
+        private set(v) = sp.edit().putInt("cores", v).apply()
+
+    fun addCores(n: Int) {
+        if (n > 0) cores += n
+    }
+
+    fun spendCores(n: Int): Boolean {
+        if (cores < n) return false
+        cores -= n
+        return true
+    }
+
+    /** Cierra la partida: convierte puntos, cobra metas y devuelve el resumen. */
+    fun finishRun(score: Long, crystalCollected: Int): RunReward {
+        val coins = (score / POINTS_PER_COIN).toInt()
+        totalScore += score
+
+        var milestoneCrystal = 0
+        val reached = ArrayList<String>()
+        var claimed = milestonesClaimed
+        while (claimed < Milestones.SCORES.size && totalScore >= Milestones.SCORES[claimed]) {
+            milestoneCrystal += Milestones.REWARDS[claimed]
+            reached.add(Milestones.label(claimed))
+            claimed++
+        }
+        milestonesClaimed = claimed
+
+        val gain = coins + milestoneCrystal
+        if (gain > 0) crystalBank += gain
+        return RunReward(coins, crystalCollected, milestoneCrystal, reached)
+    }
+
+    /** Progreso hacia la siguiente meta, de 0 a 1. */
+    fun milestoneProgress(): Float {
+        val i = milestonesClaimed
+        if (i >= Milestones.SCORES.size) return 1f
+        val prev = if (i == 0) 0L else Milestones.SCORES[i - 1]
+        val next = Milestones.SCORES[i]
+        return ((totalScore - prev).toFloat() / (next - prev)).coerceIn(0f, 1f)
+    }
+
+    fun nextMilestoneLabel(): String {
+        val i = milestonesClaimed
+        return if (i >= Milestones.SCORES.size) "Todas las metas completadas"
+        else Milestones.label(i)
+    }
+
+    fun discoverType(name: String) {
+        val cur = sp.getStringSet("types_found", HashSet()) ?: HashSet()
+        if (cur.contains(name)) return
+        val next = HashSet(cur)
+        next.add(name)
+        sp.edit().putStringSet("types_found", next).apply()
+    }
+
+    fun isDiscovered(name: String): Boolean =
+        sp.getStringSet("types_found", HashSet())?.contains(name) ?: false
+
+    fun typesFound(): Int = sp.getStringSet("types_found", HashSet())?.size ?: 0
+
     fun addCrystal(amount: Int) {
         if (amount <= 0) return
         crystalBank += amount
@@ -81,7 +182,8 @@ class Prefs(context: Context) {
                     f[1].toIntOrNull() ?: 1,
                     f[2],
                     f[3].toIntOrNull() ?: 0,
-                    f[4].toLongOrNull() ?: 0L
+                    f[4].toLongOrNull() ?: 0L,
+                    if (f.size > 5) f[5] else PlanetType.ROCOSO.name
                 )
             )
         }
@@ -100,7 +202,8 @@ class Prefs(context: Context) {
                 .append(x.level).append("|")
                 .append(x.stage.replace("|", " ").replace(";", " ")).append("|")
                 .append(x.crystal).append("|")
-                .append(x.whenMillis)
+                .append(x.whenMillis).append("|")
+                .append(x.type)
         }
         sp.edit().putString("records", sb.toString()).apply()
     }

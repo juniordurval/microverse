@@ -38,6 +38,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         const val MAX_ENTITIES = 160
         /** Segundos sin comer antes de que el universo empiece a desgastarte. */
         const val HUNGER_GRACE = 4f
+
+        /** Nivel que corresponde a una masa cualquiera. */
+        fun levelOf(m: Float): Int {
+            if (m <= MASS_BASE) return 1
+            return 1 + (kotlin.math.ln(m / MASS_BASE) / kotlin.math.ln(LEVEL_FACTOR)).toInt()
+        }
         const val MAX_PARTICLES = 320
     }
 
@@ -109,6 +115,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
 
     // --- Muerte ---
     var deathCause: String = ""; private set
+    var lastReward: RunReward? = null; private set
     private var lastDamageAt = -99f
     private var lastHitKind: Kind? = null
 
@@ -149,10 +156,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         get() = planetRadius * (1.75f + min(level, 60) * 0.03f) *
                 gravBonus * (1f + scarcity * 0.5f) * (1f + runTime / 600f).coerceAtMost(1.25f)
 
-    fun levelFor(m: Float): Int {
-        if (m <= MASS_BASE) return 1
-        return 1 + (ln(m / MASS_BASE) / ln(LEVEL_FACTOR)).toInt()
-    }
+    fun levelFor(m: Float): Int = levelOf(m)
 
     val level: Int get() = levelFor(mass)
 
@@ -161,6 +165,14 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     val maxStage: Stage get() = Stage.forLevel(maxLevel)
 
     val stage: Stage get() = Stage.forLevel(level)
+
+    /** En que clase de mundo se esta convirtiendo. */
+    val planetType: PlanetType
+        get() = PlanetType.of(level, regionIndex, water, energy, life, crystal)
+
+    val typeHint: String
+        get() = PlanetType.nextHint(planetType, water, energy, life, crystal)
+
     val region: Region get() = Regions.forLevel(level)
     val regionIndex: Int get() = Regions.indexForLevel(level)
 
@@ -345,10 +357,12 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     fun tryBoost() {
         if (phase != Phase.PLAYING) return
         if (boostCooldown > 0f || boostTime > 0f) return
-        if (energy < 6) return
-        energy -= 6
-        boostTime = 1.5f
-        boostCooldown = 3.2f
+        val fiery = planetType == PlanetType.ARDIENTE
+        val cost = if (fiery) 3 else 6
+        if (energy < cost) return
+        energy -= cost
+        boostTime = if (fiery) 2.3f else 1.5f
+        boostCooldown = if (fiery) 2.4f else 3.2f
         sfx.boost()
     }
 
@@ -386,7 +400,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         // Entropia amable: solo muerde si dejas de comer, nunca te quita la etapa
         // alcanzada y jamas puede matarte. Sirve para empujarte, no para castigarte.
         hungerTimer += dt
-        if (hungerTimer > HUNGER_GRACE) {
+        val grace = if (planetType == PlanetType.OCEANICO) HUNGER_GRACE * 2f else HUNGER_GRACE
+        if (hungerTimer > grace) {
             val ramp = (1f + runTime / 240f).coerceAtMost(2f)
             val rate = (0.0035f + regionIndex * 0.0010f) * ramp
             val floor = massForLevel(stage.minLevel)
@@ -495,7 +510,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
                 // El agujero negro atrae al jugador.
                 val reach = e.radius * 6f
                 if (dist < reach) {
-                    val f = (1f - dist / reach).pow(1.6f) * 900f
+                    var f = (1f - dist / reach).pow(1.6f) * 900f
+                    if (planetType == PlanetType.VACIO) f *= 0.35f
                     pvx -= dx / dist * f * dt
                     pvy -= dy / dist * f * dt
                     if (dist < e.radius * 0.75f) {
@@ -513,6 +529,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
                 }
                 if (dist < pr + e.radius * 0.55f) impact(e, 0.2f)
             } else if (e.hazard) {
+                if (planetType == PlanetType.HELADO && e.kind == Kind.METEOR && dist < gr * 1.3f) {
+                    val brake = 1f - 1.8f * dt
+                    e.vx *= brake
+                    e.vy *= brake
+                }
                 if (dist < pr + e.radius * 0.7f) {
                     impact(e, 0.14f)
                 }
@@ -570,7 +591,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
             Kind.WATER -> { water += 2; emit(e.x, e.y, Palette.WATER, 9, 150f) }
             Kind.ENERGY -> { energy += 2; emit(e.x, e.y, Palette.ENERGY, 9, 150f) }
             Kind.LIFE -> { life += 2; emit(e.x, e.y, Palette.LIFE, 9, 150f) }
-            Kind.CRYSTAL -> { crystal += 1; emit(e.x, e.y, Palette.CRYSTAL, 14, 190f) }
+            Kind.CRYSTAL -> {
+                crystal += if (planetType == PlanetType.CRISTALINO) 2 else 1
+                emit(e.x, e.y, Palette.CRYSTAL, 14, 190f)
+            }
             Kind.STAR -> { energy += 24; emit(e.x, e.y, Palette.ENERGY, 26, 260f) }
             Kind.COMET -> {
                 water += 3; energy += 3; crystal += 1
@@ -586,7 +610,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         hungerTimer = 0f
         combo++
         if (combo > bestCombo) bestCombo = combo
-        comboTimer = 4.5f
+        comboTimer = if (planetType == PlanetType.VIVIENTE) 9f else 4.5f
         score += ((e.mass * 120f).toLong() + 2) * comboMultiplier
         sfx.absorb(e.kind)
         if (level > before) onLevelUp(before)
@@ -621,7 +645,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         comboTimer = 0f
         lastDamageAt = runTime
         lastHitKind = e.kind
-        val scaled = (severity * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.45f)
+        var scaled = (severity * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.45f)
+        if (planetType == PlanetType.METALICO) scaled *= 0.7f
         mass *= (1f - scaled)
         score = max(0L, score - 25L)
         emit(px, py, Palette.DANGER, 24, 260f)
@@ -651,8 +676,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
         sfx.death()
         prefs.clearSavedRun()
         prefs.submit(score, maxLevel, crystal)
+        lastReward = prefs.finishRun(score, crystal)
+        prefs.discoverType(planetType.name)
         prefs.addRecord(
-            RunRecord(score, maxLevel, maxStage.title, crystal, System.currentTimeMillis())
+            RunRecord(
+                score, maxLevel, maxStage.title, crystal,
+                System.currentTimeMillis(), planetType.name
+            )
         )
     }
 
@@ -827,7 +857,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx) {
     }
 
     val isInvulnerable: Boolean get() = invuln > 0f
-    val boostReady: Boolean get() = boostCooldown <= 0f && energy >= 6
+    val boostReady: Boolean get() = boostCooldown <= 0f &&
+            energy >= (if (planetType == PlanetType.ARDIENTE) 3 else 6)
     val shieldReady: Boolean get() = shieldTime <= 0f && energy >= shieldCost
     val revives: Int get() = revivesLeft
     fun shakeOffset(): Float = if (shake <= 0f) 0f else shake * 14f

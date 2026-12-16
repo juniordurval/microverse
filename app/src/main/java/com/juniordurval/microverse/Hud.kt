@@ -41,7 +41,7 @@ class Hud {
     val exitRect = RectF()
     val tutorialNextRect = RectF()
     val tutorialSkipRect = RectF()
-    private val stageCards = Array(Stage.values().size) { RectF() }
+    private val stageCards = Array(PlanetType.values().size) { RectF() }
     val shopBackRect = RectF()
     val recordsBackRect = RectF()
     val shopRows = Array(Upgrade.values().size) { RectF() }
@@ -119,9 +119,9 @@ class Hud {
         }
         val bw = u * 36f
         shopBackRect.set((w - bw) / 2f, h * 0.84f, (w + bw) / 2f, h * 0.84f + u * 12f)
-        retryRect.set((w - pw) / 2f, h * 0.60f, (w + pw) / 2f, h * 0.60f + ph)
+        retryRect.set((w - pw) / 2f, h * 0.695f, (w + pw) / 2f, h * 0.695f + ph)
         val mw = u * 36f
-        menuRect.set((w - mw) / 2f, h * 0.60f + ph + u * 5f, (w + mw) / 2f, h * 0.60f + ph * 1.8f + u * 5f)
+        menuRect.set((w - mw) / 2f, h * 0.695f + ph + u * 4f, (w + mw) / 2f, h * 0.695f + ph * 1.85f + u * 4f)
         val ss = u * 11f
         soundRect.set(w - ss - u * 6f, top, w - u * 6f, top + ss)
     }
@@ -282,7 +282,7 @@ class Hud {
         val pw = u * 56f
         val ph = u * 13f
         val ph2 = u * 10.5f
-        var yy = if (hasContinue) h * 0.46f else h * 0.52f
+        var yy = if (hasContinue) h * 0.605f else h * 0.655f
         if (hasContinue) {
             continueRect.set((w - pw) / 2f, yy, (w + pw) / 2f, yy + ph)
             yy += ph + u * 3.5f
@@ -299,102 +299,194 @@ class Hud {
     }
 
     fun drawMenu(canvas: Canvas, g: Game, prefs: Prefs) {
-        layoutMenuButtons(prefs.hasSavedRun())
+        val hasRun = prefs.hasSavedRun()
+        layoutMenuButtons(hasRun)
+
         fill.shader = null
-        fill.color = Color.argb(150, 6, 8, 18)
+        fill.color = Color.argb(170, 6, 8, 18)
         canvas.drawRect(0f, 0f, w, h, fill)
 
+        // --- Cabecera ---
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        text.textSize = u * 13f
-        canvas.drawText("MICROVERSE", w / 2f, h * 0.30f, text)
+        text.textSize = u * 7f
+        canvas.drawText("MICROVERSE", w / 2f, top + u * 8f, text)
 
-        textThin.textAlign = Paint.Align.CENTER
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 4.2f
-        canvas.drawText("Un planeta. Infinitas posibilidades.", w / 2f, h * 0.345f, textThin)
-
-        if (prefs.bestScore > 0) {
-            textThin.textSize = u * 4f
-            textThin.color = Palette.TEXT_DIM
-            canvas.drawText(
-                "Record  ${formatScore(prefs.bestScore)}   ·   Nv maximo ${prefs.bestLevel}",
-                w / 2f, h * 0.42f, textThin
+        // --- Quien eres: tu planeta ---
+        val lvl = if (hasRun) Game.levelOf(prefs.runMass()) else prefs.bestLevel
+        val stage = Stage.forLevel(lvl)
+        val recs = prefs.records()
+        val type = if (hasRun) {
+            PlanetType.of(
+                lvl, Regions.indexForLevel(lvl),
+                prefs.runWater(), prefs.runEnergy(), prefs.runLife(), prefs.runCrystal()
             )
+        } else if (recs.isNotEmpty()) {
+            runCatching { PlanetType.valueOf(recs[0].type) }.getOrDefault(PlanetType.ROCOSO)
+        } else {
+            PlanetType.ROCOSO
         }
 
+        val cy = h * 0.235f
+        val pr = u * 17f
+        StageArt.portrait(canvas, w / 2f, cy, pr, stage, type, fill, stroke, time)
+        fill.style = Paint.Style.FILL
+
+        // --- Recursos alrededor del planeta ---
+        if (hasRun) {
+            drawOrbitResource(canvas, w / 2f - pr * 2.25f, cy - pr * 0.5f, Kind.WATER, prefs.runWater())
+            drawOrbitResource(canvas, w / 2f + pr * 2.25f, cy - pr * 0.5f, Kind.ENERGY, prefs.runEnergy())
+            drawOrbitResource(canvas, w / 2f - pr * 2.25f, cy + pr * 0.75f, Kind.LIFE, prefs.runLife())
+            drawOrbitResource(canvas, w / 2f + pr * 2.25f, cy + pr * 0.75f, Kind.CRYSTAL, prefs.runCrystal())
+        }
+
+        // --- Identidad ---
+        text.textAlign = Paint.Align.CENTER
+        text.color = Palette.TEXT
+        text.textSize = u * 5.8f
+        canvas.drawText("${stage.title}  ·  ${type.title}", w / 2f, h * 0.365f, text)
+
+        textThin.textAlign = Paint.Align.CENTER
+        textThin.color = type.tint
+        textThin.textSize = u * 3.3f
+        canvas.drawText(type.power, w / 2f, h * 0.397f, textThin)
+
+        if (hasRun) {
+            textThin.color = Palette.TEXT_DIM
+            canvas.drawText(
+                PlanetType.nextHint(type, prefs.runWater(), prefs.runEnergy(), prefs.runLife(), prefs.runCrystal()),
+                w / 2f, h * 0.428f, textThin
+            )
+        } else {
+            textThin.color = Palette.TEXT_DIM
+            canvas.drawText("Empieza una partida para darle forma", w / 2f, h * 0.428f, textThin)
+        }
+
+        // --- Meta en curso ---
+        val barY = h * 0.452f
+        val barW = w * 0.62f
+        r.set(w / 2f - barW / 2f, barY, w / 2f + barW / 2f, barY + u * 1.6f)
+        fill.color = Color.argb(70, 255, 255, 255)
+        canvas.drawRoundRect(r, u * 0.8f, u * 0.8f, fill)
+        r.set(w / 2f - barW / 2f, barY, w / 2f - barW / 2f + barW * prefs.milestoneProgress(), barY + u * 1.6f)
+        fill.color = Palette.ENERGY
+        canvas.drawRoundRect(r, u * 0.8f, u * 0.8f, fill)
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 3f
+        canvas.drawText("meta: ${prefs.nextMilestoneLabel()}", w / 2f, barY + u * 5.4f, textThin)
+
+        // --- Tus mundos anteriores ---
+        if (recs.isNotEmpty()) {
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3f
+            canvas.drawText("TUS ULTIMOS MUNDOS", u * 7f, h * 0.515f, textThin)
+            val mr = u * 4.6f
+            var mx = u * 7f + mr
+            for (rec in recs) {
+                val st = Stage.values().firstOrNull { it.title == rec.stage } ?: Stage.ASTEROIDE
+                val tp = runCatching { PlanetType.valueOf(rec.type) }.getOrDefault(PlanetType.ROCOSO)
+                StageArt.portrait(canvas, mx, h * 0.555f, mr, st, tp, fill, stroke, time + mx)
+                fill.style = Paint.Style.FILL
+                textThin.textAlign = Paint.Align.CENTER
+                textThin.color = Palette.TEXT_DIM
+                textThin.textSize = u * 2.5f
+                canvas.drawText("Nv ${rec.level}", mx, h * 0.555f + mr * 1.75f, textThin)
+                mx += mr * 3.1f
+            }
+        }
+
+        // --- Moneda ---
+        text.textAlign = Paint.Align.RIGHT
+        text.color = Palette.CRYSTAL
+        text.textSize = u * 4.6f
+        canvas.drawText("${prefs.crystalBank}", w - u * 20f, top + u * 8f, text)
+        Icons.draw(canvas, Kind.CRYSTAL, w - u * 16f, top + u * 6.4f, u * 2.4f, fill, Palette.CRYSTAL)
+        fill.style = Paint.Style.FILL
+
+        // --- Botones ---
         val pulse = 0.85f + 0.15f * sin(time * 2.6f)
-        if (prefs.hasSavedRun()) {
+        if (hasRun) {
             drawBigButton(canvas, continueRect, "CONTINUAR", Palette.LIFE, pulse)
             drawBigButton(canvas, playRect, "PARTIDA NUEVA", Palette.CRYSTAL, 1f)
         } else {
             drawBigButton(canvas, playRect, "JUGAR", Palette.CRYSTAL, pulse)
         }
         drawBigButton(canvas, upgradesRect, "MEJORAS", Palette.WATER, 1f)
-        drawBigButton(canvas, skinsRect, "ASPECTOS", Palette.CRYSTAL, 1f)
+        drawBigButton(canvas, skinsRect, "MUNDOS", Palette.CRYSTAL, 1f)
         drawBigButton(canvas, recordsRect, "REGISTROS", Palette.LIFE, 1f)
         drawHelpButton(canvas)
-
-        if (prefs.crystalBank > 0) {
-            text.textAlign = Paint.Align.CENTER
-            text.color = Palette.CRYSTAL
-            text.textSize = u * 4.6f
-            canvas.drawText(prefs.crystalBank.toString() + " cristal", w / 2f, h * 0.485f, text)
-        }
-
-        textThin.textSize = u * 3.6f
-        textThin.color = Palette.TEXT_DIM
-        canvas.drawText("Arrastra el dedo para mover tu planeta", w / 2f, h * 0.86f, textThin)
-        canvas.drawText("Absorbe lo mas pequeno. Esquiva lo mas grande.", w / 2f, h * 0.895f, textThin)
-
         drawSoundToggle(canvas, prefs)
+    }
+
+    private fun drawOrbitResource(canvas: Canvas, x: Float, y: Float, kind: Kind, value: Int) {
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawRoundRect(x - u * 7f, y - u * 3.4f, x + u * 7f, y + u * 3.4f, u * 3.4f, u * 3.4f, fill)
+        Icons.draw(canvas, kind, x - u * 3.6f, y, u * 2.2f, fill, Icons.colorFor(kind))
+        fill.style = Paint.Style.FILL
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = u * 3.6f
+        canvas.drawText(value.toString(), x - u * 0.8f, y + u * 1.3f, text)
     }
 
     fun drawDead(canvas: Canvas, g: Game, prefs: Prefs) {
         fill.shader = null
-        fill.color = Color.argb(195, 10, 4, 12)
+        fill.color = Color.argb(205, 10, 4, 12)
         canvas.drawRect(0f, 0f, w, h, fill)
 
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.DANGER
-        text.textSize = u * 8.5f
-        canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.22f, text)
+        text.textSize = u * 7.5f
+        canvas.drawText("PLANETA DESTRUIDO", w / 2f, top + u * 11f, text)
 
         textThin.textAlign = Paint.Align.CENTER
         textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 4f
-        canvas.drawText(g.deathCause, w / 2f, h * 0.262f, textThin)
-
-        text.color = Palette.TEXT
-        text.textSize = u * 12f
-        canvas.drawText(formatScore(g.score), w / 2f, h * 0.345f, text)
         textThin.textSize = u * 3.8f
-        canvas.drawText("puntos", w / 2f, h * 0.378f, textThin)
+        canvas.drawText(g.deathCause, w / 2f, top + u * 16f, textThin)
 
-        // Lo mas lejos que llego el planeta, no el nivel al morir
-        text.textSize = u * 5.2f
+        // El mundo que llegaste a crear
+        val type = g.planetType
+        StageArt.portrait(canvas, w / 2f, h * 0.30f, u * 13f, g.maxStage, type, fill, stroke, time)
+        fill.style = Paint.Style.FILL
+
         text.color = Palette.TEXT
-        canvas.drawText("Nivel ${g.maxLevel}  ·  ${g.maxStage.title}", w / 2f, h * 0.435f, text)
+        text.textSize = u * 5.4f
+        canvas.drawText("${g.maxStage.title}  ·  ${type.title}", w / 2f, h * 0.395f, text)
+        textThin.color = type.tint
+        textThin.textSize = u * 3.2f
+        canvas.drawText("Nivel ${g.maxLevel}  ·  mejor combo ${g.bestCombo}", w / 2f, h * 0.425f, textThin)
 
+        text.color = Palette.TEXT
+        text.textSize = u * 10f
+        canvas.drawText(formatScore(g.score), w / 2f, h * 0.485f, text)
         textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.6f
-        canvas.drawText(
-            "Agua ${g.water}    Energia ${g.energy}    Vida ${g.life}",
-            w / 2f, h * 0.472f, textThin
-        )
-        canvas.drawText("Mejor combo  x${g.comboMultiplier}  ·  ${g.bestCombo} seguidos", w / 2f, h * 0.505f, textThin)
+        textThin.textSize = u * 3.4f
+        canvas.drawText("puntos", w / 2f, h * 0.512f, textThin)
 
-        text.color = Palette.CRYSTAL
-        text.textSize = u * 4.6f
-        canvas.drawText("+${g.crystal} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, h * 0.548f, text)
+        // Que te llevas
+        val rw = g.lastReward
+        var yy = h * 0.555f
+        if (rw != null) {
+            textThin.textSize = u * 3.6f
+            textThin.color = Palette.TEXT_DIM
+            canvas.drawText("${rw.crystalCollected} recogido   +${rw.coinsFromScore} por puntos", w / 2f, yy, textThin)
+            yy += u * 5f
+            if (rw.milestoneCrystal > 0) {
+                textThin.color = Palette.ENERGY
+                canvas.drawText("META  +${rw.milestoneCrystal} cristal", w / 2f, yy, textThin)
+                yy += u * 5f
+            }
+            text.color = Palette.CRYSTAL
+            text.textSize = u * 5f
+            canvas.drawText("+${rw.total} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, yy, text)
+        }
 
         if (prefs.lastScoreWasRecord) {
             text.color = Palette.ENERGY
-            text.textSize = u * 4.6f
-            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.585f, text)
-        } else {
-            textThin.color = Palette.TEXT_DIM
-            canvas.drawText("Record  ${formatScore(prefs.bestScore)}", w / 2f, h * 0.585f, textThin)
+            text.textSize = u * 4.4f
+            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.645f, text)
         }
 
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)
@@ -613,172 +705,94 @@ class Hud {
 
     fun drawSkins(canvas: Canvas, prefs: Prefs) {
         fill.shader = null
-        fill.color = Color.argb(230, 6, 8, 18)
+        fill.color = Color.argb(234, 6, 8, 18)
         canvas.drawRect(0f, 0f, w, h, fill)
 
         text.textAlign = Paint.Align.LEFT
         text.color = Palette.TEXT
-        text.textSize = u * 7.5f
-        canvas.drawText("ASPECTOS", u * 5f, top + u * 10f, text)
+        text.textSize = u * 7f
+        canvas.drawText("MUNDOS", u * 5f, top + u * 9.5f, text)
         textThin.textAlign = Paint.Align.LEFT
         textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.4f
-        canvas.drawText("En que se convierte tu planeta al crecer", u * 5f, top + u * 15f, textThin)
+        textThin.textSize = u * 3.2f
+        canvas.drawText("El recurso que mas absorbas decide en que te conviertes", u * 5f, top + u * 14.5f, textThin)
 
-        val stages = Stage.values()
-        for (i in stages.indices) {
-            drawStageCard(canvas, stageCards[i], stages[i], prefs.bestLevel >= stages[i].minLevel)
+        val types = PlanetType.values()
+        text.textAlign = Paint.Align.RIGHT
+        text.color = Palette.LIFE
+        text.textSize = u * 5f
+        canvas.drawText("${prefs.typesFound()}/${types.size}", w - u * 5f, top + u * 9.5f, text)
+
+        for (i in types.indices) {
+            drawTypeCard(canvas, stageCards[i], types[i], prefs.isDiscovered(types[i].name))
         }
         drawBigButton(canvas, skinsBackRect, "VOLVER", Color.argb(150, 160, 165, 190), 1f)
     }
 
-    private fun drawStageCard(canvas: Canvas, rect: RectF, stage: Stage, unlocked: Boolean) {
+    private fun drawTypeCard(canvas: Canvas, rect: RectF, type: PlanetType, found: Boolean) {
         fill.shader = null
-        fill.color = if (unlocked) Color.argb(110, 18, 22, 40) else Color.argb(80, 12, 13, 22)
-        canvas.drawRoundRect(rect, u * 3f, u * 3f, fill)
+        fill.color = if (found) Color.argb(112, 18, 22, 40) else Color.argb(72, 12, 13, 22)
+        canvas.drawRoundRect(rect, u * 2.6f, u * 2.6f, fill)
         stroke.shader = null
-        stroke.color = if (unlocked) Palette.CRYSTAL else Color.argb(45, 140, 145, 170)
+        stroke.style = Paint.Style.STROKE
+        stroke.color = when {
+            found && type.isLegendary -> Palette.ENERGY
+            found -> type.tint
+            else -> Color.argb(40, 140, 145, 170)
+        }
         stroke.strokeWidth = u * 0.4f
-        canvas.drawRoundRect(rect, u * 3f, u * 3f, stroke)
+        canvas.drawRoundRect(rect, u * 2.6f, u * 2.6f, stroke)
 
         val pr = rect.height() * 0.30f
-        StageArt.preview(canvas, rect.left + rect.height() * 0.52f, rect.centerY(), pr, stage, fill, !unlocked)
+        val px = rect.left + rect.height() * 0.5f
+        if (found) {
+            val st = if (type == PlanetType.ROCOSO) Stage.ASTEROIDE else Stage.PLANETA_VIVO
+            StageArt.portrait(canvas, px, rect.centerY(), pr, st, type, fill, stroke, time)
+            fill.style = Paint.Style.FILL
+        } else {
+            fill.color = Color.rgb(40, 42, 54)
+            canvas.drawCircle(px, rect.centerY(), pr, fill)
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.TEXT_DIM
+            text.textSize = pr * 1.1f
+            canvas.drawText("?", px, rect.centerY() + pr * 0.38f, text)
+        }
 
-        val lx = rect.left + rect.height() * 1.05f
+        val lx = rect.left + rect.height()
         text.textAlign = Paint.Align.LEFT
-        text.color = if (unlocked) Palette.TEXT else Palette.TEXT_DIM
-        text.textSize = u * 4.6f
-        canvas.drawText(stage.title, lx, rect.centerY() - u * 1.5f, text)
+        text.color = if (found) Palette.TEXT else Palette.TEXT_DIM
+        text.textSize = u * 4.3f
+        canvas.drawText(if (found) type.title else "Sin descubrir", lx, rect.centerY() - u * 2.4f, text)
 
         textThin.textAlign = Paint.Align.LEFT
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 2.9f
-        if (unlocked) {
-            canvas.drawText(StageArt.summary(stage), lx, rect.centerY() + u * 3f, textThin)
-            textThin.color = Palette.LIFE
-            canvas.drawText("desbloqueado  ·  desde nivel ${stage.minLevel}", lx, rect.centerY() + u * 7f, textThin)
+        textThin.textSize = u * 2.8f
+        if (found) {
+            textThin.color = Palette.TEXT_DIM
+            canvas.drawText(type.desc, lx, rect.centerY() + u * 1.4f, textThin)
+            textThin.color = type.tint
+            canvas.drawText(type.power, lx, rect.centerY() + u * 5.2f, textThin)
         } else {
-            canvas.drawText("Alcanza el nivel ${stage.minLevel} para descubrirlo.", lx, rect.centerY() + u * 3f, textThin)
+            textThin.color = Palette.TEXT_DIM
+            canvas.drawText(hintFor(type), lx, rect.centerY() + u * 1.8f, textThin)
+        }
+
+        if (type.isLegendary) {
+            text.textAlign = Paint.Align.RIGHT
+            text.color = Palette.ENERGY
+            text.textSize = u * 2.6f
+            canvas.drawText("LEGENDARIO", rect.right - u * 3f, rect.top + u * 4.5f, text)
         }
     }
 
-    // ------------------------------------------------------------------
-    // Tutorial
-    // ------------------------------------------------------------------
-
-    private class Page(val title: String, val lines: Array<String>, val resources: Boolean)
-
-    private val pages = arrayOf(
-        Page("MUEVE TU PLANETA", arrayOf(
-            "Arrastra el dedo en cualquier parte",
-            "de la pantalla y el planeta te sigue.",
-            "Al soltar, continua por inercia."
-        ), false),
-        Page("ABSORBE LO MAS PEQUENO", arrayOf(
-            "Todo lo menor que tu cae dentro de",
-            "tu campo gravitacional, el circulo",
-            "tenue que te rodea. Al crecer,",
-            "atraes desde mucho mas lejos."
-        ), false),
-        Page("ESQUIVA LO MAS GRANDE", arrayOf(
-            "Meteoritos, agujeros negros y cuerpos",
-            "mayores que tu te arrancan masa.",
-            "Cuanto mas evolucionado estas,",
-            "mas caro sale cada golpe."
-        ), false),
-        Page("LOS CUATRO RECURSOS", arrayOf(), true),
-        Page("NO DEJES DE COMER", arrayOf(
-            "Si pasas unos segundos sin absorber",
-            "nada, tu planeta se enfria y encoge",
-            "poco a poco. Nunca te quita la etapa",
-            "que ya alcanzaste, solo te empuja."
-        ), false),
-        Page("EVOLUCIONA", arrayOf(
-            "Asteroide, protoplaneta, planeta vivo,",
-            "evolucionado y mundo cosmico.",
-            "El cristal que juntes no se pierde",
-            "al morir: compra mejoras permanentes."
-        ), false)
-    )
-
-    val tutorialPages: Int get() = pages.size
-
-    fun drawTutorial(canvas: Canvas, page: Int) {
-        fill.shader = null
-        fill.color = Color.argb(235, 6, 8, 18)
-        canvas.drawRect(0f, 0f, w, h, fill)
-
-        val p = pages[page.coerceIn(0, pages.size - 1)]
-
-        textThin.textAlign = Paint.Align.CENTER
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.4f
-        canvas.drawText("${page + 1} de ${pages.size}", w / 2f, top + u * 8f, textThin)
-
-        text.textAlign = Paint.Align.CENTER
-        text.color = Palette.TEXT
-        text.textSize = u * 7f
-        canvas.drawText(p.title, w / 2f, h * 0.24f, text)
-
-        if (p.resources) {
-            drawResourceLegend(canvas)
-        } else {
-            textThin.color = Palette.TEXT
-            textThin.textSize = u * 4.2f
-            var yy = h * 0.36f
-            for (line in p.lines) {
-                canvas.drawText(line, w / 2f, yy, textThin)
-                yy += u * 6.2f
-            }
-        }
-
-        // Puntos de progreso
-        val dotY = h * 0.73f
-        val dotR = u * 1.4f
-        var dx = w / 2f - (pages.size - 1) * dotR * 3f / 2f
-        for (i in pages.indices) {
-            fill.color = if (i == page) Palette.CRYSTAL else Color.argb(70, 160, 160, 190)
-            canvas.drawCircle(dx, dotY, dotR, fill)
-            dx += dotR * 3f
-        }
-
-        val last = page >= pages.size - 1
-        drawBigButton(canvas, tutorialNextRect, if (last) "EMPEZAR" else "SIGUIENTE", Palette.CRYSTAL, 1f)
-        if (!last) {
-            textThin.color = Palette.TEXT_DIM
-            textThin.textSize = u * 3.6f
-            canvas.drawText("saltar", w / 2f, tutorialSkipRect.centerY() + u * 1.2f, textThin)
-        }
-    }
-
-    private fun drawResourceLegend(canvas: Canvas) {
-        val kinds = arrayOf(Kind.WATER, Kind.ENERGY, Kind.LIFE, Kind.CRYSTAL)
-        val names = arrayOf("AGUA", "ENERGIA", "VIDA", "CRISTAL")
-        val what = arrayOf(
-            "oceanos y ecosistemas",
-            "impulso y escudo",
-            "vegetacion y fauna",
-            "mejoras permanentes"
-        )
-        var yy = h * 0.34f
-        for (i in kinds.indices) {
-            val ix = w * 0.22f
-            Icons.draw(canvas, kinds[i], ix, yy, u * 4.2f, fill, Icons.colorFor(kinds[i]))
-            fill.style = Paint.Style.FILL
-            text.textAlign = Paint.Align.LEFT
-            text.color = Icons.colorFor(kinds[i])
-            text.textSize = u * 4.4f
-            canvas.drawText(names[i], w * 0.32f, yy - u * 0.4f, text)
-            textThin.textAlign = Paint.Align.LEFT
-            textThin.color = Palette.TEXT_DIM
-            textThin.textSize = u * 3.2f
-            canvas.drawText(what[i], w * 0.32f, yy + u * 4f, textThin)
-            yy += u * 10f
-        }
-        textThin.textAlign = Paint.Align.CENTER
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.4f
-        canvas.drawText("El polvo y las rocas solo dan masa y puntos.", w / 2f, yy + u * 1f, textThin)
+    private fun hintFor(type: PlanetType): String = when (type) {
+        PlanetType.ROCOSO -> "Tu primer mundo, antes de especializarse."
+        PlanetType.OCEANICO -> "Absorbe sobre todo gotas de agua."
+        PlanetType.ARDIENTE -> "Absorbe sobre todo rayos de energia."
+        PlanetType.VIVIENTE -> "Absorbe sobre todo brotes de vida."
+        PlanetType.CRISTALINO -> "Absorbe sobre todo gemas de cristal."
+        PlanetType.METALICO -> "Reparte el consumo entre los cuatro recursos."
+        PlanetType.HELADO -> "Mucha agua y poca energia, en la nebulosa azul."
+        PlanetType.VACIO -> "Mucho cristal, en el vacio infinito."
     }
 
     private fun drawBigButton(canvas: Canvas, rect: RectF, label: String, color: Int, pulse: Float) {
