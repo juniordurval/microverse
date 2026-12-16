@@ -52,6 +52,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        // El SDK de anuncios viene compilado con un Kotlin mas nuevo que el
+        // nuestro. Solo usamos su API Java, asi que saltamos la comprobacion.
+        freeCompilerArgs = freeCompilerArgs + "-Xskip-metadata-version-check"
     }
 }
 

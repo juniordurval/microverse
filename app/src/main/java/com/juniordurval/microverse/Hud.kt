@@ -197,7 +197,8 @@ class Hud {
         val chipY = barY + u * 8.2f
         val chipH = u * 7f
         val gap = u * 2f
-        val chipW = (inner - gap * 3) / 4f
+        val chipW = if (landscape) min((inner - gap * 3) / 4f, u * 24f)
+                    else (inner - gap * 3) / 4f
         drawChip(canvas, pad, chipY, chipW, chipH, Kind.WATER, g.water)
         drawChip(canvas, pad + (chipW + gap), chipY, chipW, chipH, Kind.ENERGY, g.energy)
         drawChip(canvas, pad + (chipW + gap) * 2, chipY, chipW, chipH, Kind.LIFE, g.life)
@@ -211,7 +212,7 @@ class Hud {
         if (g.maxLevel >= Stage.PROTOPLANETA.minLevel) drawMinimap(canvas, g)
 
         // ---------- Banda inferior ----------
-        var footY = h - bottomPad - u * 20f
+        var footY = h - bottomPad - (if (landscape) u * 9f else u * 20f)
         if (g.gateWarning > 0f) {
             val nx = g.nextRegion
             if (nx != null) {
@@ -220,7 +221,7 @@ class Hud {
                 textThin.color = Palette.DANGER
                 textThin.textSize = fitText(textThin, msg, inner * 0.74f, u * 3.6f)
                 canvas.drawText(msg, w / 2f, footY, textThin)
-                footY -= u * 5f
+                footY -= u * 4.6f
             }
         }
         val rival = g.biggestRival
@@ -237,7 +238,10 @@ class Hud {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.DANGER
             textThin.textSize = u * 3.4f
-            canvas.drawText("tu planeta se esta enfriando", w / 2f, h - bottomPad - u * 26f, textThin)
+            canvas.drawText(
+                "tu planeta se esta enfriando", w / 2f,
+                h - bottomPad - (if (landscape) u * 18f else u * 30f), textThin
+            )
         }
 
         // Botones de accion
@@ -402,9 +406,12 @@ class Hud {
 
         // Interseccion con un marco interior: la flecha vive en el borde
         val cxC = w / 2f
-        val cyC = h * 0.5f
+        val cyC = cyMid
         val halfW = w / 2f - u * 13f
-        val halfH = h / 2f - u * 26f
+        val topBand = top + u * 34f
+        val botBand = h - bottomPad - u * 20f
+        val cyMid = (topBand + botBand) / 2f
+        val halfH = ((botBand - topBand) / 2f).coerceAtLeast(u * 10f)
         val ca = kotlin.math.cos(ang)
         val sa = kotlin.math.sin(ang)
         val tX = if (kotlin.math.abs(ca) < 1e-4f) Float.MAX_VALUE else halfW / kotlin.math.abs(ca)
@@ -591,7 +598,8 @@ class Hud {
         // --- Cabecera ---
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        text.textSize = u * 7f
+        val titleRoom = (vibrateRect.left - helpRect.right) - u * 4f
+        text.textSize = fitText(text, "MICROVERSE", titleRoom.coerceAtLeast(u * 20f), u * 7f)
         canvas.drawText("MICROVERSE", w / 2f, top + u * 8f, text)
 
         // --- Quien eres: tu planeta ---
@@ -713,7 +721,7 @@ class Hud {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.TEXT_DIM
             textThin.textSize = u * 2.9f
-            canvas.drawText("racha diaria: ${prefs.dailyStreak}", w / 2f, dailyRect.centerY() + u * 2f, textThin)
+            canvas.drawText("racha diaria: ${prefs.dailyStreak}", barCx, barY + u * 9.6f, textThin)
         }
 
         // --- Botones ---

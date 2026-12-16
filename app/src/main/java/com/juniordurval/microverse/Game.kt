@@ -895,11 +895,24 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                     val f = (1f - dist / gr).pow(1.3f) * (520f + pr * 6f)
                     e.vx += dx / dist * f * dt
                     e.vy += dy / dist * f * dt
+                } else if (!canEat && e.kind != Kind.STAR && dist < gr * 1.3f) {
+                    // Captura orbital: lo que no puedes comer tambien cae en tu
+                    // campo, pero gira a tu alrededor en vez de venir de frente.
+                    e.pulled = true
+                    val f = (1f - dist / (gr * 1.3f)).pow(1.4f) * (150f + pr * 2.2f)
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    e.vx += (nx * f + -ny * f * 0.85f) * dt
+                    e.vy += (ny * f + nx * f * 0.85f) * dt
                 } else {
                     e.pulled = false
                 }
-                if (dist < pr + e.radius * 0.4f) {
-                    if (canEat) absorb(e) else if (e.radius > pr * 1.15f) impact(e, 0.08f)
+
+                val touch = pr + e.radius
+                if (canEat) {
+                    if (dist < pr + e.radius * 0.4f) absorb(e)
+                } else if (dist < touch) {
+                    collideSolid(e, dist, dx, dy, touch)
                 }
             }
 
@@ -911,6 +924,41 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
             } else {
                 i++
             }
+        }
+    }
+
+    /**
+     * Choque solido contra un cuerpo que no puedes tragarte. No se atraviesa:
+     * te frena, te separa y te cuesta masa segun lo fuerte que haya sido.
+     */
+    private fun collideSolid(e: Entity, dist: Float, dx: Float, dy: Float, touch: Float) {
+        val d = dist.coerceAtLeast(0.001f)
+        val nx = dx / d
+        val ny = dy / d
+
+        // Separacion dura: el planeta queda fuera del otro cuerpo
+        px = e.x + nx * touch
+        py = e.y + ny * touch
+
+        // Rebote: se invierte la componente de velocidad que entraba
+        val vn = pvx * nx + pvy * ny
+        if (vn < 0f) {
+            pvx -= nx * vn * 1.7f
+            pvy -= ny * vn * 1.7f
+            // El otro cuerpo tambien acusa el golpe
+            val massRatio = (mass / (mass + e.radius * 0.6f)).coerceIn(0.05f, 0.9f)
+            e.vx -= nx * vn * massRatio * 0.8f
+            e.vy -= ny * vn * massRatio * 0.8f
+        }
+
+        // Dano proporcional a lo fuerte del impacto y a lo grande que sea
+        val speed = kotlin.math.abs(vn)
+        if (speed > 70f && invuln <= 0f) {
+            val sizeFactor = (e.radius / planetRadius).coerceIn(0.5f, 3f)
+            impact(e, (0.05f + speed / 6000f) * sizeFactor)
+        } else if (invuln <= 0f) {
+            shake = kotlin.math.max(shake, 0.25f)
+            haptics.tick()
         }
     }
 

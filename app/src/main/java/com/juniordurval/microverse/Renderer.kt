@@ -350,24 +350,36 @@ class Renderer {
     }
 
     private val rivalTones = intArrayOf(
-        Color.rgb(196, 86, 92),
-        Color.rgb(176, 110, 58),
-        Color.rgb(132, 96, 176),
-        Color.rgb(96, 140, 128)
+        Color.rgb(214, 108, 96),
+        Color.rgb(222, 158, 74),
+        Color.rgb(158, 120, 214),
+        Color.rgb(96, 182, 162)
     )
 
-    /** Un planeta rival: se parece a ti, y por eso da miedo. */
+    private val rivalLand = intArrayOf(
+        Color.rgb(138, 62, 58),
+        Color.rgb(146, 96, 44),
+        Color.rgb(96, 70, 142),
+        Color.rgb(54, 122, 106)
+    )
+
+    /** Un planeta rival es un planeta, con su color y su relieve: no una bola negra. */
     private fun drawRival(canvas: Canvas, x: Float, y: Float, r: Float, e: Entity) {
-        val base = rivalTones[e.hue % rivalTones.size]
+        val idx = e.hue % rivalTones.size
+        val base = rivalTones[idx]
+        val land = rivalLand[idx]
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(44, Color.red(base), Color.green(base), Color.blue(base))
-        canvas.drawCircle(x, y, r * 1.7f, paint)
 
+        // Atmosfera propia
+        paint.color = Color.argb(52, Color.red(base), Color.green(base), Color.blue(base))
+        canvas.drawCircle(x, y, r * 1.42f, paint)
+
+        // Cuerpo iluminado
         paint.shader = RadialGradient(
-            x - r * 0.33f, y - r * 0.35f, r * 1.5f,
-            intArrayOf(lighten(base), base, darken(base, 0.45f)),
-            floatArrayOf(0f, 0.55f, 1f),
+            x - r * 0.32f, y - r * 0.34f, r * 1.55f,
+            intArrayOf(lighten(base), base, darken(base, 0.62f)),
+            floatArrayOf(0f, 0.52f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(x, y, r, paint)
@@ -377,25 +389,43 @@ class Renderer {
         path.reset()
         path.addCircle(x, y, r, Path.Direction.CW)
         canvas.clipPath(path)
-        paint.color = Color.argb(80, 0, 0, 0)
+
+        // Continentes
+        paint.color = land
         for (i in 0 until 4) {
-            val a = e.spin * 0.5f + i * 1.6f
-            canvas.drawCircle(x + cos(a) * r * 0.45f, y + sin(a) * r * 0.4f, r * 0.26f, paint)
+            val a = e.spin * 0.25f + i * 1.63f
+            val d = r * (0.12f + (i % 3) * 0.26f)
+            canvas.drawCircle(
+                x + cos(a) * d, y + sin(a * 0.8f) * d * 0.85f,
+                r * (0.22f + (i % 3) * 0.08f), paint
+            )
         }
-        paint.color = Color.argb(120, 0, 0, 8)
-        canvas.drawCircle(x + r * 0.5f, y + r * 0.48f, r * 1.02f, paint)
+        // Casquetes
+        paint.color = Color.argb(195, 236, 242, 252)
+        canvas.drawCircle(x, y - r * 1.02f, r * 0.34f, paint)
+        canvas.drawCircle(x, y + r * 1.05f, r * 0.28f, paint)
+        // Terminador suave: da volumen sin apagar el color
+        paint.color = Color.argb(86, 0, 0, 10)
+        canvas.drawCircle(x + r * 0.55f, y + r * 0.52f, r * 1.0f, paint)
         canvas.restore()
 
+        paint.color = Color.argb(60, 255, 255, 255)
+        canvas.drawCircle(x - r * 0.36f, y - r * 0.38f, r * 0.22f, paint)
+
+        // Aro hostil fino: se distingue de un planeta neutro sin taparlo
         strokePaint.shader = null
-        strokePaint.color = Color.argb(190, 255, 110, 100)
-        strokePaint.strokeWidth = max(1.2f, r * 0.07f)
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.color = Color.argb(205, 255, 104, 96)
+        strokePaint.strokeWidth = max(1.2f, r * 0.055f)
+        canvas.drawCircle(x, y, r * 1.2f, strokePaint)
         canvas.save()
-        canvas.rotate(time * 28f, x, y)
-        for (i in 0 until 6) {
-            val a = i * 1.047f
+        canvas.rotate(time * 22f, x, y)
+        strokePaint.color = Color.argb(150, 255, 134, 110)
+        for (i in 0 until 3) {
+            val a = i * 2.094f
             canvas.drawLine(
-                x + cos(a) * r * 1.22f, y + sin(a) * r * 1.22f,
-                x + cos(a) * r * 1.5f, y + sin(a) * r * 1.5f, strokePaint
+                x + cos(a) * r * 1.26f, y + sin(a) * r * 1.26f,
+                x + cos(a) * r * 1.46f, y + sin(a) * r * 1.46f, strokePaint
             )
         }
         canvas.restore()
