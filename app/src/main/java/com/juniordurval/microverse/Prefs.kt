@@ -63,6 +63,26 @@ class Prefs(context: Context) {
         get() = sp.getInt("runs", 0)
         private set(v) = sp.edit().putInt("runs", v).apply()
 
+    // --- Recompensa diaria ---
+    private fun today(): Int = (System.currentTimeMillis() / 86_400_000L).toInt()
+
+    val dailyAvailable: Boolean get() = sp.getInt("daily_day", -1) != today()
+
+    var dailyStreak: Int
+        get() = sp.getInt("daily_streak", 0)
+        private set(v) = sp.edit().putInt("daily_streak", v).apply()
+
+    /** @return cristal entregado, o 0 si ya se cobro hoy. */
+    fun claimDaily(): Int {
+        if (!dailyAvailable) return 0
+        val last = sp.getInt("daily_day", -1)
+        dailyStreak = if (last == today() - 1) (dailyStreak + 1).coerceAtMost(7) else 1
+        val reward = 8 + dailyStreak * 6
+        sp.edit().putInt("daily_day", today()).apply()
+        addCrystal(reward)
+        return reward
+    }
+
     var vibrationOn: Boolean
         get() = sp.getBoolean("vibration_on", true)
         set(v) = sp.edit().putBoolean("vibration_on", v).apply()

@@ -38,6 +38,7 @@ class Hud {
     val skinsBackRect = RectF()
     val helpRect = RectF()
     val vibrateRect = RectF()
+    val dailyRect = RectF()
     val pauseRect = RectF()
     val resumeRect = RectF()
     val exitRect = RectF()
@@ -111,6 +112,7 @@ class Hud {
         val ss2 = u * 11f
         helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
         vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
+        dailyRect.set(u * 8f, h * 0.595f, w - u * 8f, h * 0.595f + u * 10f)
 
         val rowTop = top + u * 26f
         val rowH = (h * 0.80f - rowTop) / shopRows.size
@@ -175,6 +177,7 @@ class Hud {
         canvas.drawRoundRect(r, barH, barH, fill)
 
         drawPulseBar(canvas, g, barY + u * 3.4f)
+        drawMissions(canvas, g)
 
         // Recursos
         val chipY = barY + u * 8.4f
@@ -413,6 +416,37 @@ class Hud {
         canvas.drawText("${(g.distanceFromCore / 100f).toInt()} del centro", cx, cy + rad + u * 4f, textThin)
     }
 
+    /** Tres objetivos siempre a la vista: la partida tiene para que. */
+    private fun drawMissions(canvas: Canvas, g: Game) {
+        if (g.missions.isEmpty()) return
+        val x0 = u * 5f
+        var yy = h * 0.145f
+        for (m in g.missions) {
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.textSize = u * 3f
+            if (m.done) {
+                textThin.color = Color.argb(150, 69, 217, 106)
+                canvas.drawText("✓ ${m.title}", x0, yy, textThin)
+            } else {
+                textThin.color = Color.argb(185, 170, 175, 200)
+                canvas.drawText("${m.title}  ${m.progress}/${m.target}", x0, yy, textThin)
+            }
+            yy += u * 4.2f
+        }
+
+        if (g.missionBanner > 0f) {
+            val a = (min(1f, g.missionBanner / 0.7f) * 255).toInt().coerceIn(0, 255)
+            text.textAlign = Paint.Align.CENTER
+            text.color = Color.argb(a, 69, 217, 106)
+            text.textSize = u * 5.4f
+            canvas.drawText("MISION CUMPLIDA", w / 2f, h * 0.22f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Color.argb(a, 200, 220, 205)
+            textThin.textSize = u * 3.6f
+            canvas.drawText(g.missionText, w / 2f, h * 0.253f, textThin)
+        }
+    }
+
     private fun drawChip(canvas: Canvas, x: Float, y: Float, cw: Float, ch: Float, kind: Kind, value: Int) {
         r.set(x, y, x + cw, y + ch)
         fill.shader = null
@@ -575,6 +609,33 @@ class Hud {
         Icons.draw(canvas, Kind.CRYSTAL, w - u * 16f, top + u * 6.4f, u * 2.4f, fill, Palette.CRYSTAL)
         fill.style = Paint.Style.FILL
 
+        // --- Recompensa diaria ---
+        if (prefs.dailyAvailable) {
+            val glow = 0.6f + 0.4f * sin(time * 3f)
+            fill.shader = null
+            fill.color = Color.argb((60 * glow).toInt().coerceIn(0, 255), 245, 195, 59)
+            canvas.drawRoundRect(dailyRect, u * 5f, u * 5f, fill)
+            stroke.shader = null
+            stroke.style = Paint.Style.STROKE
+            stroke.color = Palette.ENERGY
+            stroke.strokeWidth = u * 0.5f
+            canvas.drawRoundRect(dailyRect, u * 5f, u * 5f, stroke)
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.ENERGY
+            text.textSize = u * 4.2f
+            canvas.drawText("RECOMPENSA DIARIA", w / 2f, dailyRect.centerY() - u * 0.6f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 2.9f
+            val next = 8 + (prefs.dailyStreak + 1).coerceAtMost(7) * 6
+            canvas.drawText("toca para recoger $next cristal", w / 2f, dailyRect.centerY() + u * 3.4f, textThin)
+        } else if (prefs.dailyStreak > 0) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 2.9f
+            canvas.drawText("racha diaria: ${prefs.dailyStreak}", w / 2f, dailyRect.centerY() + u * 2f, textThin)
+        }
+
         // --- Botones ---
         val pulse = 0.85f + 0.15f * sin(time * 2.6f)
         if (hasRun) {
@@ -655,10 +716,18 @@ class Hud {
             canvas.drawText("+${rw.total} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, yy, text)
         }
 
+        val doneCount = g.missions.count { it.done }
+        if (g.missions.isNotEmpty()) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = if (doneCount > 0) Palette.LIFE else Palette.TEXT_DIM
+            textThin.textSize = u * 3.4f
+            canvas.drawText("misiones $doneCount/${g.missions.size}", w / 2f, h * 0.615f, textThin)
+        }
+
         if (prefs.lastScoreWasRecord) {
             text.color = Palette.ENERGY
             text.textSize = u * 4.4f
-            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.645f, text)
+            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.648f, text)
         }
 
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)

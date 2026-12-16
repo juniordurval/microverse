@@ -251,6 +251,46 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         }
     }
 
+    // --- Misiones de la partida ---
+    var missions: List<Mission> = emptyList(); private set
+    var missionBanner = 0f; private set
+    var missionText = ""; private set
+    private var noHitTime = 0f
+
+    private fun completeMission(m: Mission) {
+        m.done = true
+        crystal += m.reward
+        missionText = m.title
+        missionBanner = 3f
+        haptics.big()
+        sfx.levelUp()
+        pushFloat(px, py - planetRadius * 1.8f, "+${m.reward}", Palette.LIFE, true)
+    }
+
+    private fun missionProgress(goal: Goal, amount: Int = 1) {
+        for (m in missions) {
+            if (m.goal != goal || m.done) continue
+            if (m.bump(amount)) completeMission(m)
+        }
+    }
+
+    private fun missionReach(goal: Goal, value: Int) {
+        for (m in missions) {
+            if (m.goal != goal || m.done) continue
+            if (m.reach(value)) completeMission(m)
+        }
+    }
+
+    private fun updateMissions(dt: Float) {
+        if (missionBanner > 0f) missionBanner -= dt
+        noHitTime += dt
+        missionReach(Goal.SOBREVIVIR_SIN_GOLPE, noHitTime.toInt())
+        missionReach(Goal.ALCANZAR_NIVEL, level)
+        missionReach(Goal.LLEGAR_REGION, maxRegionIndex)
+        missionReach(Goal.CADENA_COMBO, combo)
+        missionReach(Goal.JUNTAR_ENERGIA, energy)
+    }
+
     // --- Hitos: un tesoro en el corazon de cada region ---
     class Landmark(val x: Float, val y: Float, val region: Region, var taken: Boolean = false)
 
@@ -290,6 +330,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 crystal += 6 + regionIndex * 4
                 score += bonus.toLong() * 25L
                 energy += 30
+                missionProgress(Goal.ENCONTRAR_HITO)
                 landmarkName = l.region.landmark
                 landmarkBanner = 3.4f
                 hitStop = kotlin.math.max(hitStop, 0.2f)
@@ -420,7 +461,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         for (f in floats) f.alive = false
         hitStop = 0f
         deathAnim = 0f
+        noHitTime = 0f
+        missionBanner = 0f
         rnd = Random(System.nanoTime())
+        missions = Mission.roll(rnd, prefs.bestLevel)
         skin.regenerate(rnd)
         eventTimer = 18f
         pulse = Pulse.COSECHA
@@ -672,6 +716,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         manageRivals(dt)
         updateParticles(dt)
         updateFloats(dt)
+        updateMissions(dt)
         manageSpawning(dt)
         updateEvents(dt)
         updateCamera(dt)
@@ -947,11 +992,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
             Kind.ENERGY -> { energy += 2; emit(e.x, e.y, Palette.ENERGY, 9, 150f) }
             Kind.LIFE -> { life += 2; emit(e.x, e.y, Palette.LIFE, 9, 150f) }
             Kind.CRYSTAL -> {
+                missionProgress(Goal.ABSORBER_CRISTALES)
                 crystal += if (planetType == PlanetType.CRISTALINO) 2 else 1
                 emit(e.x, e.y, Palette.CRYSTAL, 14, 190f)
             }
             Kind.STAR -> { energy += 24; emit(e.x, e.y, Palette.ENERGY, 26, 260f) }
             Kind.COMET -> {
+                missionProgress(Goal.ABSORBER_COMETAS)
                 water += 3; energy += 3; crystal += 1
                 emit(e.x, e.y, Palette.COMET, 18, 220f)
             }
@@ -964,9 +1011,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 energy += 15
                 score += 600
                 emit(e.x, e.y, Palette.DANGER, 34, 300f)
+                missionProgress(Goal.DEVORAR_RIVAL)
                 announce("Has devorado a un rival")
             }
-            Kind.ASTEROID -> emit(e.x, e.y, Palette.ROCK, 12, 170f)
+            Kind.ASTEROID -> {
+                missionProgress(Goal.ABSORBER_ASTEROIDES)
+                emit(e.x, e.y, Palette.ROCK, 12, 170f)
+            }
             else -> emit(e.x, e.y, Palette.DUST, 5, 110f)
         }
         hungerTimer = 0f
@@ -1028,6 +1079,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         comboTimer = 0f
         lastDamageAt = runTime
         lastHitKind = e.kind
+        noHitTime = 0f
         var scaled = (severity * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.45f)
         if (planetType == PlanetType.METALICO) scaled *= 0.7f
         mass *= (1f - scaled)
@@ -1106,15 +1158,27 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
             val d = visibleWorldRadius() * (0.25f + rnd.nextFloat() * 0.9f)
             spawnAt(px + cos(ang) * d, py + sin(ang) * d, r, true)
         }
+        // Un puñado de polvo al alcance de la mano: absorber algo en 2 segundos
+        repeat(9) {
+            val ang = rnd.nextFloat() * 6.2832f
+            val d = planetRadius * (2.2f + rnd.nextFloat() * 3.4f)
+            val e = Spawner.create(
+                if (it % 3 == 0) Kind.ENERGY else Kind.DUST,
+                px + cos(ang) * d, py + sin(ang) * d, planetRadius, rnd
+            )
+            entities.add(e)
+        }
     }
 
     private fun manageSpawning(dt: Float) {
         val r = region
-        val pulseFactor = when (pulse) {
+        var pulseFactor = when (pulse) {
             Pulse.COSECHA -> 1.3f
             Pulse.TURBULENCIA -> 0.7f
             Pulse.SUCESO -> 1f
         }
+        // Los primeros segundos deciden si alguien juega una segunda partida.
+        if (runTime < 20f) pulseFactor *= 1.6f
         spawnAccum += dt * 14f * pulseFactor
         val target = (r.targetEntities * pulseFactor).toInt()
         val deficit = target - entities.size
@@ -1142,6 +1206,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         var kind = Spawner.pickKind(r, rnd)
         if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE || kind == Kind.STAR)) {
             kind = Kind.DUST
+        }
+        // Apertura sin amenazas: que haya algo que comer de inmediato.
+        if (!initial && runTime < 18f && (kind == Kind.METEOR || kind == Kind.BLACKHOLE)) {
+            kind = if (rnd.nextBoolean()) Kind.DUST else Kind.ENERGY
         }
         // En cosecha el universo perdona; en turbulencia aprieta.
         if (!initial) {

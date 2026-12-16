@@ -14,6 +14,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val prefs = Prefs(context)
     private val sfx = Sfx(prefs)
     private val haptics = Haptics(context, prefs)
+    private val ambient = Ambient(prefs)
     private val game = Game(prefs, sfx, haptics)
     private val renderer = Renderer()
     private val hud = Hud()
@@ -65,6 +66,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     fun pause() {
+        ambient.stop()
         if (game.phase == Phase.PLAYING) {
             game.pause()
             game.saveRun()
@@ -78,6 +80,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     fun destroy() {
         pause()
+        ambient.release()
         sfx.release()
         renderer.release()
     }
@@ -110,6 +113,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             if (wasPlaying && game.phase == Phase.DEAD) deadAt = System.currentTimeMillis()
             renderer.tick(dt)
             hud.tick(dt)
+
+            if (game.phase == Phase.PLAYING) ambient.setRegion(game.regionIndex) else ambient.stop()
 
             drawFrame()
 
@@ -186,7 +191,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     val x = event.x
                     val y = event.y
                     when {
-                        hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.soundRect.contains(x, y) -> {
+                            prefs.soundOn = !prefs.soundOn
+                            if (!prefs.soundOn) ambient.stop()
+                        }
+                        prefs.dailyAvailable && hud.dailyRect.contains(x, y) -> {
+                            val got = prefs.claimDaily()
+                            if (got > 0) { sfx.levelUp(); haptics.big() }
+                        }
                         hud.vibrateRect.contains(x, y) -> {
                             prefs.vibrationOn = !prefs.vibrationOn
                             if (prefs.vibrationOn) haptics.pop()
