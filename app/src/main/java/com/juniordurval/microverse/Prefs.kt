@@ -169,6 +169,39 @@ class Prefs(context: Context) {
         else Milestones.label(i)
     }
 
+    // ------------------------------------------------------------------
+    // Estetica: estela y nombre del planeta
+    // ------------------------------------------------------------------
+
+    var planetName: String
+        get() = sp.getString("planet_name", "") ?: ""
+        set(v) = sp.edit().putString("planet_name", v.take(18).trim()).apply()
+
+    var trailId: String
+        get() = sp.getString("trail", Trail.POLVO.id) ?: Trail.POLVO.id
+        private set(v) = sp.edit().putString("trail", v).apply()
+
+    val trail: Trail
+        get() = Trail.values().firstOrNull { it.id == trailId } ?: Trail.POLVO
+
+    fun ownsTrail(t: Trail): Boolean =
+        t.free || (sp.getStringSet("trails", HashSet())?.contains(t.id) ?: false)
+
+    /** Compra si hace falta y equipa. @return true si quedo equipada. */
+    fun selectOrBuyTrail(t: Trail): Boolean {
+        if (ownsTrail(t)) { trailId = t.id; return true }
+        if (crystalBank < t.price) return false
+        val cur = sp.getStringSet("trails", HashSet()) ?: HashSet()
+        val next = HashSet(cur)
+        next.add(t.id)
+        sp.edit()
+            .putStringSet("trails", next)
+            .putInt("crystal_bank", crystalBank - t.price)
+            .putString("trail", t.id)
+            .apply()
+        return true
+    }
+
     fun discoverType(name: String) {
         val cur = sp.getStringSet("types_found", HashSet()) ?: HashSet()
         if (cur.contains(name)) return

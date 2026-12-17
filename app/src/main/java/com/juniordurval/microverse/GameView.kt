@@ -28,6 +28,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     /** Lo inyecta MainActivity: los anuncios necesitan la Activity. */
     var ads: Ads? = null
     var onPhase: ((Phase) -> Unit)? = null
+    var onRequestName: (() -> Unit)? = null
     private var lastPhase: Phase? = null
     private var topInset = 0f
     private var bottomInset = 0f
@@ -157,6 +158,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             renderer.drawSupernova(canvas, game, ox, oy)
             renderer.drawLandmarks(canvas, game, ox, oy)
             renderer.drawEntities(canvas, game, ox, oy)
+            if (game.phase == Phase.PLAYING || game.phase == Phase.PAUSED) {
+                renderer.drawTrail(canvas, game, prefs.trail, ox, oy)
+            }
             renderer.drawPlanet(canvas, game, ox, oy)
             renderer.drawParticles(canvas, game, ox, oy)
             renderer.drawFloats(canvas, game, ox, oy)
@@ -216,6 +220,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                             prefs.vibrationOn = !prefs.vibrationOn
                             if (prefs.vibrationOn) haptics.pop()
                         }
+                        hud.nameRect.contains(x, y) -> onRequestName?.invoke()
                         hud.helpRect.contains(x, y) -> game.startTutorial()
                         hud.upgradesRect.contains(x, y) -> game.toShop()
                         hud.recordsRect.contains(x, y) -> game.toRecords()
@@ -263,14 +268,30 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 if (action == MotionEvent.ACTION_DOWN) {
                     val x = event.x
                     val y = event.y
-                    if (hud.shopBackRect.contains(x, y)) {
-                        game.shopBack()
-                    } else {
-                        val ups = Upgrade.values()
-                        for (i in ups.indices) {
-                            if (hud.shopRows[i].contains(x, y)) {
-                                if (prefs.buyUpgrade(ups[i])) sfx.levelUp() else sfx.impact()
-                                break
+                    when {
+                        hud.shopBackRect.contains(x, y) -> game.shopBack()
+                        hud.shopTabPower.contains(x, y) -> hud.shopTab = 0
+                        hud.shopTabStyle.contains(x, y) -> hud.shopTab = 1
+                        hud.shopTab == 0 -> {
+                            val ups = Upgrade.values()
+                            for (i in ups.indices) {
+                                if (hud.shopRows[i].contains(x, y)) {
+                                    if (prefs.buyUpgrade(ups[i])) {
+                                        sfx.levelUp(); haptics.pop()
+                                    } else sfx.impact()
+                                    break
+                                }
+                            }
+                        }
+                        else -> {
+                            val ts = Trail.values()
+                            for (i in ts.indices) {
+                                if (hud.trailRows[i].contains(x, y)) {
+                                    if (prefs.selectOrBuyTrail(ts[i])) {
+                                        sfx.levelUp(); haptics.pop()
+                                    } else sfx.impact()
+                                    break
+                                }
                             }
                         }
                     }

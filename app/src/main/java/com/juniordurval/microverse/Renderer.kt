@@ -728,6 +728,55 @@ class Renderer {
         }
     }
 
+    /** La estela: puro adorno, y lo que hace que el planeta se sienta tuyo. */
+    fun drawTrail(canvas: Canvas, g: Game, trail: Trail, ox: Float, oy: Float) {
+        if (trail == Trail.NINGUNA || g.trailCount < 3) return
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val sc = g.scale
+        val base = g.planetRadius * sc
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+
+        val n = g.trailCount
+        for (i in 0 until n) {
+            val idx = g.trailPoint(i)
+            val t = 1f - i.toFloat() / n
+            val x = (g.trailX[idx] - g.camX) * sc + cx
+            val y = (g.trailY[idx] - g.camY) * sc + cy
+            val rr = base * trail.width * t * 0.92f
+            if (rr < 0.4f) continue
+            val c = blend(trail.colorB, trail.colorA, t)
+            paint.color = Color.argb(
+                (t * t * 165).toInt().coerceIn(0, 255),
+                Color.red(c), Color.green(c), Color.blue(c)
+            )
+            canvas.drawCircle(x, y, rr, paint)
+        }
+
+        if (trail.sparkle) {
+            for (i in 0 until n step 3) {
+                val idx = g.trailPoint(i)
+                val t = 1f - i.toFloat() / n
+                val ph = time * 3f + i
+                val off = base * 0.7f * t
+                val x = (g.trailX[idx] - g.camX) * sc + cx + cos(ph) * off
+                val y = (g.trailY[idx] - g.camY) * sc + cy + sin(ph * 1.3f) * off
+                paint.color = Color.argb(
+                    (t * 210).toInt().coerceIn(0, 255),
+                    Color.red(trail.colorA), Color.green(trail.colorA), Color.blue(trail.colorA)
+                )
+                canvas.drawCircle(x, y, max(0.7f, base * 0.1f * t), paint)
+            }
+        }
+    }
+
+    private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
+        (Color.red(a) * (1 - t) + Color.red(b) * t).toInt().coerceIn(0, 255),
+        (Color.green(a) * (1 - t) + Color.green(b) * t).toInt().coerceIn(0, 255),
+        (Color.blue(a) * (1 - t) + Color.blue(b) * t).toInt().coerceIn(0, 255)
+    )
+
     /** Los numeros saltan donde ocurrio la cosa. */
     fun drawFloats(canvas: Canvas, g: Game, ox: Float, oy: Float) {
         val cx = canvas.width / 2f + ox

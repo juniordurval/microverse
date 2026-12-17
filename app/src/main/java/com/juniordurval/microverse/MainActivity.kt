@@ -2,9 +2,12 @@ package com.juniordurval.microverse
 
 import android.app.Activity
 import android.os.Bundle
+import android.app.AlertDialog
+import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
             banner = null
         }
 
+        view.onRequestName = { askPlanetName() }
+
         view.onPhase = { phase ->
             banner?.visibility = when (phase) {
                 Phase.MENU, Phase.SHOP, Phase.RECORDS, Phase.SKINS -> View.VISIBLE
@@ -81,6 +86,29 @@ class MainActivity : Activity() {
             )
             view.setInsets(bars.top.toFloat(), bars.bottom.toFloat())
             insets
+        }
+    }
+
+    /** Ponerle nombre a tu planeta: cuesta poco y cambia el apego. */
+    private fun askPlanetName() {
+        try {
+            val prefs = Prefs(this)
+            val input = EditText(this)
+            input.setText(prefs.planetName)
+            input.hint = "El mundo de..."
+            input.filters = arrayOf(InputFilter.LengthFilter(18))
+            input.setSingleLine()
+            AlertDialog.Builder(this)
+                .setTitle("Nombre de tu planeta")
+                .setView(input)
+                .setPositiveButton("Guardar") { _, _ ->
+                    prefs.planetName = input.text.toString()
+                    hideBars()
+                }
+                .setNegativeButton("Cancelar") { d, _ -> d.dismiss(); hideBars() }
+                .setOnDismissListener { hideBars() }
+                .show()
+        } catch (t: Throwable) {
         }
     }
 

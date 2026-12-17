@@ -51,6 +51,11 @@ class Hud {
     val shopBackRect = RectF()
     val recordsBackRect = RectF()
     val shopRows = Array(Upgrade.values().size) { RectF() }
+    val trailRows = Array(Trail.values().size) { RectF() }
+    val shopTabPower = RectF()
+    val shopTabStyle = RectF()
+    val nameRect = RectF()
+    var shopTab = 0
     val recordRows = Array(Prefs.MAX_RECORDS) { RectF() }
     private val dateFmt = SimpleDateFormat("d MMM  HH:mm", Locale.getDefault())
 
@@ -136,7 +141,20 @@ class Hud {
         helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
         vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
 
-        val rowTop = top + u * 26f
+        val tabW = (w - u * 12f) / 2f
+        shopTabPower.set(u * 5f, top + u * 18f, u * 5f + tabW, top + u * 27f)
+        shopTabStyle.set(w - u * 5f - tabW, top + u * 18f, w - u * 5f, top + u * 27f)
+
+        val trailTop = top + u * 30f
+        val trailH = (h * 0.80f - trailTop) / trailRows.size
+        for (i in trailRows.indices) {
+            trailRows[i].set(
+                u * 5f, trailTop + trailH * i + u * 0.8f,
+                w - u * 5f, trailTop + trailH * (i + 1) - u * 0.8f
+            )
+        }
+
+        val rowTop = top + u * 31f
         val rowH = (h * 0.80f - rowTop) / shopRows.size
         for (i in shopRows.indices) {
             shopRows[i].set(
@@ -655,9 +673,17 @@ class Hud {
         }
 
         // --- Identidad ---
+        val nameY = if (landscape) h * 0.52f else h * 0.318f
+        val pname = prefs.planetName
+        text.textAlign = Paint.Align.CENTER
+        text.color = if (pname.isEmpty()) Palette.TEXT_DIM else Palette.ENERGY
+        text.textSize = fitText(text, if (pname.isEmpty()) "ponle nombre" else pname, w * 0.5f, u * 5f)
+        canvas.drawText(if (pname.isEmpty()) "ponle nombre" else pname, cxP, nameY, text)
+        nameRect.set(cxP - w * 0.26f, nameY - u * 5f, cxP + w * 0.26f, nameY + u * 2f)
+
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        text.textSize = u * 5.8f
+        text.textSize = fitText(text, "${stage.title}  ·  ${type.title}", w * 0.46f, u * 5.6f)
         canvas.drawText("${stage.title}  ·  ${type.title}", cxP, if (landscape) h * 0.60f else h * 0.365f, text)
 
         textThin.textAlign = Paint.Align.CENTER
@@ -961,6 +987,79 @@ class Hud {
         }
 
         drawBigButton(canvas, shopBackRect, "VOLVER", Color.argb(150, 160, 165, 190), 1f)
+    }
+
+    private fun drawTab(canvas: Canvas, rect: RectF, label: String, active: Boolean, color: Int) {
+        fill.shader = null
+        fill.color = if (active) Color.argb(70, Color.red(color), Color.green(color), Color.blue(color))
+        else Color.argb(50, 16, 20, 36)
+        canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = if (active) color else Color.argb(60, 140, 145, 170)
+        stroke.strokeWidth = u * 0.4f
+        canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
+        text.textAlign = Paint.Align.CENTER
+        text.color = if (active) Palette.TEXT else Palette.TEXT_DIM
+        text.textSize = rect.height() * 0.42f
+        canvas.drawText(label, rect.centerX(), rect.centerY() + rect.height() * 0.15f, text)
+    }
+
+    private fun drawTrailRow(canvas: Canvas, rect: RectF, t: Trail, prefs: Prefs) {
+        val owned = prefs.ownsTrail(t)
+        val equipped = prefs.trailId == t.id
+        val afford = prefs.crystalBank >= t.price
+
+        fill.shader = null
+        fill.color = if (equipped) Color.argb(110, 26, 22, 50) else Color.argb(92, 16, 20, 36)
+        canvas.drawRoundRect(rect, u * 2.6f, u * 2.6f, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = when {
+            equipped -> Palette.CRYSTAL
+            owned -> Color.argb(110, 140, 145, 170)
+            afford -> t.colorA
+            else -> Color.argb(45, 140, 145, 170)
+        }
+        stroke.strokeWidth = u * 0.4f
+        canvas.drawRoundRect(rect, u * 2.6f, u * 2.6f, stroke)
+
+        // Muestra de la estela
+        val sy = rect.centerY()
+        val sx = rect.left + u * 5f
+        if (t != Trail.NINGUNA) {
+            for (i in 0 until 9) {
+                val f = 1f - i / 9f
+                val c = Color.rgb(
+                    (Color.red(t.colorB) * (1 - f) + Color.red(t.colorA) * f).toInt(),
+                    (Color.green(t.colorB) * (1 - f) + Color.green(t.colorA) * f).toInt(),
+                    (Color.blue(t.colorB) * (1 - f) + Color.blue(t.colorA) * f).toInt()
+                )
+                fill.color = Color.argb((f * 210).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+                canvas.drawCircle(sx + i * u * 2.1f, sy, u * 1.9f * f * t.width.coerceAtLeast(0.5f), fill)
+            }
+        }
+
+        val lx = rect.left + u * 26f
+        text.textAlign = Paint.Align.LEFT
+        text.color = if (owned) Palette.TEXT else Palette.TEXT_DIM
+        text.textSize = u * 4f
+        canvas.drawText(t.title, lx, rect.centerY() - u * 0.8f, text)
+        textThin.textAlign = Paint.Align.LEFT
+        textThin.color = Palette.TEXT_DIM
+        textThin.textSize = u * 2.7f
+        canvas.drawText(t.desc, lx, rect.centerY() + u * 3.4f, textThin)
+
+        text.textAlign = Paint.Align.RIGHT
+        when {
+            equipped -> { text.color = Palette.CRYSTAL; text.textSize = u * 3.4f
+                canvas.drawText("EQUIPADA", rect.right - u * 4f, rect.centerY() + u * 1.2f, text) }
+            owned -> { text.color = Palette.TEXT_DIM; text.textSize = u * 3.2f
+                canvas.drawText("usar", rect.right - u * 4f, rect.centerY() + u * 1.2f, text) }
+            else -> { text.color = if (afford) Palette.CRYSTAL else Palette.TEXT_DIM
+                text.textSize = u * 4.4f
+                canvas.drawText(t.price.toString(), rect.right - u * 4f, rect.centerY() + u * 1.5f, text) }
+        }
     }
 
     private fun drawUpgradeRow(canvas: Canvas, rect: RectF, up: Upgrade, prefs: Prefs) {

@@ -117,6 +117,25 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         @JvmField var alive = false
     }
 
+    /** Rastro de posiciones recientes para dibujar la estela. */
+    val trailX = FloatArray(44)
+    val trailY = FloatArray(44)
+    var trailCount = 0; private set
+    private var trailHead = 0
+    private var trailAccum = 0f
+
+    fun trailPoint(i: Int): Int = (trailHead - 1 - i + trailX.size * 2) % trailX.size
+
+    private fun pushTrail(dt: Float) {
+        trailAccum += dt
+        if (trailAccum < 0.022f) return
+        trailAccum = 0f
+        trailX[trailHead] = px
+        trailY[trailHead] = py
+        trailHead = (trailHead + 1) % trailX.size
+        if (trailCount < trailX.size) trailCount++
+    }
+
     val floats = Array(28) { FloatText() }
     private var floatCursor = 0
 
@@ -508,6 +527,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         entities.clear()
         for (p in particles) p.alive = false
         for (f in floats) f.alive = false
+        trailCount = 0
+        trailHead = 0
         hitStop = 0f
         deathAnim = 0f
         awaitingRevive = false
@@ -790,6 +811,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         manageRivals(dt)
         updateParticles(dt)
         updateFloats(dt)
+        pushTrail(dt)
         updateMissions(dt)
         manageSpawning(dt)
         updateEvents(dt)
