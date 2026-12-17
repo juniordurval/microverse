@@ -785,6 +785,42 @@ class Renderer {
 
     // ------------------------------------------------------------------
 
+    /** La zona que va a arrasar la supernova, mientras hay tiempo de huir. */
+    fun drawSupernova(canvas: Canvas, g: Game, ox: Float, oy: Float) {
+        if (!g.supernovaArmed) return
+        val cx = canvas.width / 2f + ox
+        val cy = canvas.height / 2f + oy
+        val sc = g.scale
+        val x = (g.supernovaX - g.camX) * sc + cx
+        val y = (g.supernovaY - g.camY) * sc + cy
+        val rr = g.supernovaRadius * sc
+        val t = 1f - (g.supernovaTimer / 8f).coerceIn(0f, 1f)
+        val beat = 0.5f + 0.5f * sin(time * (6f + t * 22f))
+
+        // Limite de la onda
+        strokePaint.shader = null
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.color = Color.argb((70 + 110 * beat).toInt().coerceIn(0, 255), 255, 110, 70)
+        strokePaint.strokeWidth = max(2f, 3f + 6f * beat)
+        canvas.drawCircle(x, y, rr, strokePaint)
+
+        paint.shader = RadialGradient(
+            x, y, rr,
+            intArrayOf(Color.argb((60 + 70 * beat).toInt().coerceIn(0, 255), 255, 140, 60), Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(x, y, rr, paint)
+        paint.shader = null
+
+        // La estrella a punto de reventar
+        val core = (18f + 34f * beat) * (0.5f + t)
+        paint.color = Color.argb(255, 255, 250, 225)
+        canvas.drawCircle(x, y, core, paint)
+        paint.color = Color.argb((150 * beat).toInt().coerceIn(0, 255), 255, 190, 120)
+        canvas.drawCircle(x, y, core * 2.4f, paint)
+    }
+
     /** Los hitos: un faro en el corazon de cada region. */
     fun drawLandmarks(canvas: Canvas, g: Game, ox: Float, oy: Float) {
         val cx = canvas.width / 2f + ox

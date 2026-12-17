@@ -207,6 +207,25 @@ class Hud {
         // Misiones: las tres en vertical, una rotando en horizontal
         drawMissions(canvas, g, chipY + chipH + u * 4.5f)
 
+        if (g.mutator != Mutator.NINGUNO) {
+            textThin.textAlign = Paint.Align.RIGHT
+            textThin.color = g.mutator.color
+            textThin.textSize = u * 2.9f
+            canvas.drawText(g.mutator.title.uppercase(), w - pad, chipY + chipH + u * 4.5f, textThin)
+        }
+
+        if (g.supernovaArmed) {
+            val secs = g.supernovaTimer.toInt() + 1
+            text.textAlign = Paint.Align.CENTER
+            text.color = if (secs <= 3) Palette.DANGER else Palette.ENERGY
+            text.textSize = fitText(text, "SUPERNOVA EN $secs", w - u * 10f, u * 7.5f)
+            canvas.drawText("SUPERNOVA EN $secs", w / 2f, h * 0.17f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.4f
+            canvas.drawText("sal del circulo", w / 2f, h * 0.205f, textThin)
+        }
+
         drawPauseButton(canvas)
         drawCompass(canvas, g)
         if (g.maxLevel >= Stage.PROTOPLANETA.minLevel) drawMinimap(canvas, g)
@@ -250,7 +269,12 @@ class Hud {
 
         // ---------- Avisos centrados ----------
         val midY = h * 0.30f
-        if (g.stageBanner > 0f) {
+        if (g.mutatorBanner > 0f) {
+            val a = (min(1f, g.mutatorBanner / 1f) * 255).toInt().coerceIn(0, 255)
+            drawBanner(canvas, g.mutator.title.uppercase(), g.mutator.desc, midY,
+                Color.argb(a, Color.red(g.mutator.color), Color.green(g.mutator.color), Color.blue(g.mutator.color)),
+                Color.argb(a, 200, 205, 225))
+        } else if (g.stageBanner > 0f) {
             val a = (min(1f, g.stageBanner / 0.6f) * 255).toInt().coerceIn(0, 255)
             drawBanner(canvas, g.stage.title.uppercase(), "tu planeta ha evolucionado",
                 midY, Color.argb(a, 230, 215, 255), Color.argb(a, 200, 190, 230))
@@ -801,6 +825,13 @@ class Hud {
             text.color = Palette.CRYSTAL
             text.textSize = u * 5f
             canvas.drawText("+${rw.total} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, yy, text)
+        }
+
+        if (g.mutator != Mutator.NINGUNO) {
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = g.mutator.color
+            textThin.textSize = u * 3.2f
+            canvas.drawText(g.mutator.title, w / 2f, h * 0.585f, textThin)
         }
 
         val doneCount = g.missions.count { it.done }

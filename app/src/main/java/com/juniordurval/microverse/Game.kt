@@ -156,6 +156,16 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         }
     val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
 
+    // --- Mutador: la regla que cambia toda la partida ---
+    var mutator = Mutator.NINGUNO; private set
+    var mutatorBanner = 0f; private set
+
+    private val mDamage: Float get() = if (mutator == Mutator.FRAGIL) 2f else 1f
+    private val mCrystal: Int get() = if (mutator == Mutator.FRAGIL) 2 else 1
+    private val mSpeed: Float get() = if (mutator == Mutator.VELOZ) 1.45f else 1f
+    private val mDecay: Float get() = if (mutator == Mutator.HAMBRE) 3f else 1f
+    private val mFeed: Float get() = if (mutator == Mutator.HAMBRE) 2f else 1f
+
     // --- Ritmo: el universo respira en ciclos de un minuto ---
     enum class Pulse(val title: String, val seconds: Float) {
         COSECHA("Cosecha", 30f),
@@ -206,8 +216,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         rivalTimer -= dt
         var count = 0
         for (e in entities) if (e.kind == Kind.RIVAL) count++
-        if (rivalTimer > 0f || count >= 2) return
-        rivalTimer = 30f + rnd.nextFloat() * 25f
+        val maxRivals = if (mutator == Mutator.ENJAMBRE) 4 else 2
+        if (rivalTimer > 0f || count >= maxRivals) return
+        rivalTimer = (if (mutator == Mutator.ENJAMBRE) 14f else 30f) + rnd.nextFloat() * 20f
         val a = rnd.nextFloat() * 6.2832f
         val d = visibleWorldRadius() * 1.15f
         val e = Spawner.create(Kind.RIVAL, camX + cos(a) * d, camY + sin(a) * d, planetRadius, rnd)
@@ -235,6 +246,33 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         val sp = 120f + e.radius * 3f
         e.vx += (dx / d * sp - e.vx) * (1f - exp(-2.2f * dt))
         e.vy += (dy / d * sp - e.vy) * (1f - exp(-2.2f * dt))
+
+        // Choca con lo que no puede comer: el universo vive sin ti delante
+        for (o in entities) {
+            if (o === e) continue
+            if (o.kind != Kind.ASTEROID && o.kind != Kind.RIVAL) continue
+            if (o.radius < e.radius * 0.9f) continue
+            val ddx = e.x - o.x
+            val ddy = e.y - o.y
+            val dd = hypot(ddx, ddy)
+            val touch = e.radius + o.radius
+            if (dd >= touch || dd < 0.001f) continue
+            val nx = ddx / dd
+            val ny = ddy / dd
+            e.x = o.x + nx * touch
+            e.y = o.y + ny * touch
+            val vn = e.vx * nx + e.vy * ny
+            if (vn < 0f) {
+                e.vx -= nx * vn * 1.6f
+                e.vy -= ny * vn * 1.6f
+                e.spinSpeed += vn * 0.004f
+                if (o.kind == Kind.RIVAL) {
+                    o.vx += nx * vn * 0.5f
+                    o.vy += ny * vn * 0.5f
+                }
+                emit((e.x + o.x) / 2f, (e.y + o.y) / 2f, Palette.ROCK, 6, 140f)
+            }
+        }
 
         // Come lo que alcanza
         var i = 0
@@ -283,6 +321,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
     }
 
     private fun updateMissions(dt: Float) {
+        if (mutatorBanner > 0f) mutatorBanner -= dt
         if (missionBanner > 0f) missionBanner -= dt
         noHitTime += dt
         missionReach(Goal.SOBREVIVIR_SIN_GOLPE, noHitTime.toInt())
@@ -447,7 +486,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
     /** La partida se acelera poco a poco: mas masa y mas tiempo, mas velocidad. */
     private val timeBoost: Float get() = (1f + runTime / 300f * 0.30f).coerceAtMost(1.35f)
 
-    private val maxSpeed: Float get() = (170f + planetRadius * 4.4f) * speedBonus * timeBoost
+    private val maxSpeed: Float get() = (170f + planetRadius * 4.4f) * speedBonus * timeBoost * mSpeed
 
     fun resize(w: Float, h: Float) {
         width = w
@@ -481,11 +520,18 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         missionBanner = 0f
         rnd = Random(System.nanoTime())
         missions = Mission.roll(rnd, prefs.bestLevel)
+        mutator = Mutator.roll(rnd)
+        mutatorBanner = if (mutator == Mutator.NINGUNO) 0f else 4f
+        if (mutator == Mutator.COLOSO) {
+            mass = startMass * 4f
+            peakMass = mass
+        }
         skin.regenerate(rnd)
         eventTimer = 18f
         pulse = Pulse.COSECHA
         pulseTimer = Pulse.COSECHA.seconds
         rivalTimer = 24f
+        supernovaTimer = 0f
         maxRegionIndex = 0
         landmarkBanner = 0f
         gateWarning = 0f
@@ -549,6 +595,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         pulse = Pulse.COSECHA
         pulseTimer = Pulse.COSECHA.seconds
         rivalTimer = 24f
+        supernovaTimer = 0f
         maxRegionIndex = 0
         landmarkBanner = 0f
         gateWarning = 0f
@@ -710,7 +757,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         val grace = if (planetType == PlanetType.OCEANICO) HUNGER_GRACE * 2f else HUNGER_GRACE
         if (hungerTimer > grace) {
             val ramp = (1f + runTime / 240f).coerceAtMost(2f)
-            val rate = (0.0035f + regionIndex * 0.0010f) * ramp
+            val rate = (0.0035f + regionIndex * 0.0010f) * ramp * mDecay
             val floor = massForLevel(stage.minLevel)
             if (mass > floor) {
                 mass = kotlin.math.max(floor, mass - mass * rate * dt)
@@ -728,6 +775,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         if (boostCooldown > 0f) boostCooldown -= dt
 
         advancePulse(dt)
+        updateSupernova(dt)
         movePlanet(dt)
         enforceFrontier(dt)
         checkLandmarks()
@@ -817,7 +865,8 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
 
     private fun updateCamera(dt: Float) {
         // El alejamiento supera al crecimiento: cuanto mayor eres, mas universo ves.
-        val apparent = 22f + 26f * (1f - exp(-level / 20f))
+        var apparent = 22f + 26f * (1f - exp(-level / 20f))
+        if (mutator == Mutator.OSCURIDAD) apparent *= 1.75f
         val targetScale = (apparent / planetRadius).coerceIn(0.06f, 3f)
         val ks = 1f - exp(-3.5f * dt)
         scale += (targetScale - scale) * ks
@@ -1054,12 +1103,13 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
 
     private fun absorbable(e: Entity): Boolean {
         if (e.hazard) return false
+        if (mutator == Mutator.COLOSO && e.radius < planetRadius * 0.22f) return false
         return e.radius < planetRadius * 0.92f
     }
 
     private fun absorb(e: Entity) {
         e.alive = false
-        mass += e.mass
+        mass += e.mass * mFeed
         val before = level
         when (e.kind) {
             Kind.WATER -> { water += 2; emit(e.x, e.y, Palette.WATER, 9, 150f) }
@@ -1067,7 +1117,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
             Kind.LIFE -> { life += 2; emit(e.x, e.y, Palette.LIFE, 9, 150f) }
             Kind.CRYSTAL -> {
                 missionProgress(Goal.ABSORBER_CRISTALES)
-                crystal += if (planetType == PlanetType.CRISTALINO) 2 else 1
+                crystal += (if (planetType == PlanetType.CRISTALINO) 2 else 1) * mCrystal
                 emit(e.x, e.y, Palette.CRYSTAL, 14, 190f)
             }
             Kind.STAR -> { energy += 24; emit(e.x, e.y, Palette.ENERGY, 26, 260f) }
@@ -1154,7 +1204,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         lastDamageAt = runTime
         lastHitKind = e.kind
         noHitTime = 0f
-        var scaled = (severity * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.45f)
+        var scaled = (severity * mDamage * (1f + stage.ordinal * 0.30f)).coerceAtMost(0.55f)
         if (planetType == PlanetType.METALICO) scaled *= 0.7f
         mass *= (1f - scaled)
         score = max(0L, score - 25L)
@@ -1300,6 +1350,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         }
         // Los primeros segundos deciden si alguien juega una segunda partida.
         if (runTime < 20f) pulseFactor *= 1.6f
+        if (mutator == Mutator.DILUVIO) pulseFactor *= 1.8f
         spawnAccum += dt * 14f * pulseFactor
         val target = (r.targetEntities * pulseFactor).toInt()
         val deficit = target - entities.size
@@ -1328,6 +1379,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         if (initial && (kind == Kind.METEOR || kind == Kind.BLACKHOLE || kind == Kind.STAR)) {
             kind = Kind.DUST
         }
+        if (mutator == Mutator.VETA) {
+            if (kind == Kind.DUST && rnd.nextFloat() < 0.75f) kind = Kind.CRYSTAL
+        }
         // Apertura sin amenazas: que haya algo que comer de inmediato.
         if (!initial && runTime < 18f && (kind == Kind.METEOR || kind == Kind.BLACKHOLE)) {
             kind = if (rnd.nextBoolean()) Kind.DUST else Kind.ENERGY
@@ -1353,6 +1407,10 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 e.vy = (rnd.nextFloat() - 0.5f) * 12f
             }
         }
+        if (mSpeed != 1f) {
+            e.vx *= mSpeed
+            e.vy *= mSpeed
+        }
         entities.add(e)
     }
 
@@ -1371,10 +1429,106 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
     }
 
     private fun triggerEvent() {
-        when (rnd.nextInt(3)) {
+        when (rnd.nextInt(4)) {
             0 -> meteorShower()
             1 -> energyStorm()
+            2 -> armSupernova()
             else -> spaceChest()
+        }
+    }
+
+    // --- Supernova ---
+    var supernovaTimer = 0f; private set
+    var supernovaX = 0f; private set
+    var supernovaY = 0f; private set
+    var supernovaRadius = 0f; private set
+    val supernovaArmed: Boolean get() = supernovaTimer > 0f
+
+    /** Una estrella cercana empieza a latir. Ocho segundos para alejarse. */
+    private fun armSupernova() {
+        val a = rnd.nextFloat() * 6.2832f
+        val d = visibleWorldRadius() * 0.55f
+        supernovaX = px + cos(a) * d
+        supernovaY = py + sin(a) * d
+        supernovaRadius = visibleWorldRadius() * 1.15f
+        supernovaTimer = 8f
+        announce("SUPERNOVA INMINENTE")
+        haptics.big()
+        sfx.evolve()
+    }
+
+    private fun updateSupernova(dt: Float) {
+        if (supernovaTimer <= 0f) return
+        supernovaTimer -= dt
+        if (supernovaTimer > 0f) {
+            if (rnd.nextFloat() < dt * 6f) {
+                emit(supernovaX, supernovaY, Palette.STAR, 3, 220f)
+            }
+            return
+        }
+        detonateSupernova()
+    }
+
+    private fun detonateSupernova() {
+        supernovaTimer = 0f
+        val R = supernovaRadius
+        emit(supernovaX, supernovaY, Palette.STAR, 120, 900f)
+        emit(supernovaX, supernovaY, Palette.DANGER, 80, 700f)
+        shake = 2.2f
+        hitStop = 0.25f
+        haptics.death()
+        sfx.death()
+
+        // Barre el sector: destruye lo pequeno y lanza lo demas
+        var i = 0
+        while (i < entities.size) {
+            val e = entities[i]
+            val d = hypot(e.x - supernovaX, e.y - supernovaY)
+            if (d > R) { i++; continue }
+            if (e.kind == Kind.BLACKHOLE) { i++; continue }
+            if (e.radius < 30f || e.kind == Kind.METEOR) {
+                entities.removeAt(i)
+                continue
+            }
+            val f = (1f - d / R) * 1400f
+            val dd = d.coerceAtLeast(0.001f)
+            e.vx += (e.x - supernovaX) / dd * f
+            e.vy += (e.y - supernovaY) / dd * f
+            i++
+        }
+
+        // La onda te alcanza si no te apartaste
+        val dp = hypot(px - supernovaX, py - supernovaY)
+        if (dp < R) {
+            val force = (1f - dp / R)
+            val dd = dp.coerceAtLeast(0.001f)
+            pvx += (px - supernovaX) / dd * force * 1600f
+            pvy += (py - supernovaY) / dd * force * 1600f
+            if (shieldTime > 0f) {
+                shieldTime = 0f
+                announce("El escudo aguanto la onda")
+            } else {
+                impact(Entity(Kind.STAR, supernovaX, supernovaY, 0f, 0f, 40f, 0f, 1), 0.3f * force)
+            }
+        } else {
+            announce("Sobreviviste a la supernova")
+        }
+
+        // Y deja atras la cosecha mas rica del juego
+        repeat(34) {
+            val a = rnd.nextFloat() * 6.2832f
+            val dd = R * (0.15f + rnd.nextFloat() * 0.55f)
+            val kind = when (rnd.nextInt(4)) {
+                0 -> Kind.CRYSTAL
+                1 -> Kind.ENERGY
+                2 -> Kind.WATER
+                else -> Kind.LIFE
+            }
+            val e = Spawner.create(kind, supernovaX + cos(a) * dd, supernovaY + sin(a) * dd, planetRadius, rnd)
+            val sp = 60f + rnd.nextFloat() * 160f
+            e.vx = cos(a) * sp
+            e.vy = sin(a) * sp
+            if (entities.size < MAX_ENTITIES) entities.add(e)
         }
     }
 
