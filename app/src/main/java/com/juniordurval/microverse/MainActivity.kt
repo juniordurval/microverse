@@ -84,7 +84,10 @@ class MainActivity : Activity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.setInsets(bars.top.toFloat(), bars.bottom.toFloat())
+            view.setInsets(
+                bars.top.toFloat(), bars.bottom.toFloat(),
+                bars.left.toFloat(), bars.right.toFloat()
+            )
             insets
         }
     }

@@ -180,23 +180,83 @@ class Game(
         }
     val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
 
-    // --- Copiloto: lee la partida y dice que hacer ---
-    var copilotLine = ""; private set
-    var copilotTime = 0f; private set
+    // --- Lira: la tripulante que lee la partida y explica el universo ---
     private var copilotTimer = 14f
     private var lastSuggestion = ""
+    private var talkTurn = 0
+    private var sightTimer = 3f
+    private var blackHoleSeenAt = -999f
+    private var cometSeenAt = -999f
+
+    /** Lo que esta diciendo Lira, tambien escrito: no todos juegan con sonido. */
+    val caption: String get() = voice.caption
+    val captionAlpha: Float
+        get() {
+            if (voice.caption.isEmpty()) return 0f
+            val age = voice.captionAge()
+            val life = voice.captionLife()
+            return when {
+                age < 0f || age > life -> 0f
+                age < 0.25f -> age / 0.25f
+                age > life - 0.8f -> (life - age) / 0.8f
+                else -> 1f
+            }
+        }
 
     private fun updateCopilot(dt: Float) {
-        if (copilotTime > 0f) copilotTime -= dt
         copilotTimer -= dt
+        lookAround(dt)
         if (copilotTimer > 0f) return
-        copilotTimer = 20f + rnd.nextFloat() * 10f
-        val line = pickSuggestion()
+        copilotTimer = 22f + rnd.nextFloat() * 10f
+        // Un turno consejo, otro turno ciencia: asi el viaje enseña algo
+        talkTurn++
+        val line = if (talkTurn % 2 == 0) Crew.dato(regionIndex, rnd) else pickSuggestion()
         if (line.isEmpty() || line == lastSuggestion) return
         lastSuggestion = line
-        copilotLine = line
-        copilotTime = 7f
         voice.say(line)
+    }
+
+    /** Lo que Lira ve por la ventana: agujeros negros, cometas, orbitas. */
+    private fun lookAround(dt: Float) {
+        sightTimer -= dt
+        if (sightTimer > 0f) return
+        sightTimer = 1f
+        val view = visibleWorldRadius()
+        for (e in entities) {
+            if (e.kind == Kind.BLACKHOLE && runTime - blackHoleSeenAt > 50f &&
+                e.distanceTo(px, py) < view * 0.9f
+            ) {
+                blackHoleSeenAt = runTime
+                voice.say(Crew.agujeroNegro[rnd.nextInt(Crew.agujeroNegro.size)])
+                return
+            }
+            if (e.kind == Kind.COMET && runTime - cometSeenAt > 70f &&
+                e.distanceTo(px, py) < view * 0.8f
+            ) {
+                cometSeenAt = runTime
+                voice.say(Crew.cometa[rnd.nextInt(Crew.cometa.size)])
+                return
+            }
+        }
+        for (l in landmarks) {
+            if (l.taken || l.orbitAnnounced) continue
+            if (hypot(l.x - px, l.y - py) < view * 1.4f) {
+                l.orbitAnnounced = true
+                voice.say(Crew.orbita(l.region.landmark), true)
+                return
+            }
+        }
+    }
+
+    /** El capitan le habla a Lira: responde con donde estamos y un dato. */
+    fun talkToCrew() {
+        val line = if (rnd.nextFloat() < 0.35f) {
+            Crew.estado(region.name, stage, level) + " " + Crew.dato(regionIndex, rnd)
+        } else {
+            Crew.dato(regionIndex, rnd)
+        }
+        copilotTimer = maxOf(copilotTimer, 18f)
+        voice.say(line, true)
     }
 
     /** Lo unico util que se puede decir en este momento concreto. */
@@ -205,14 +265,14 @@ class Game(
         val lm = pendingLandmark()
         if (lm != null) {
             val d = (hypot(lm.x - px, lm.y - py) / 100f).toInt()
-            if (d < 120) return Copilot.hito(lm.region.landmark, d)
+            if (d < 120) return Crew.hitoCerca(lm.region.landmark, d)
         }
 
         // 2. La frontera: o te falta masa, o ya puedes pasar
         val nx = nextRegion
         if (nx != null && toFrontier in 0f..9000f) {
-            return if (mass >= nx.gateMass) Copilot.fronteraLista(nx.name)
-            else Copilot.frontera(nx.name, (nx.gateMass - mass).toInt() + 1)
+            return if (mass >= nx.gateMass) Crew.fronteraLista(nx.name)
+            else Crew.fronteraFalta(nx.name, (nx.gateMass - mass).toInt() + 1)
         }
 
         // 3. Una mision a punto de caer
@@ -220,7 +280,7 @@ class Game(
             if (m.done) continue
             val falta = m.target - m.progress
             if (falta in 1..3 || (m.target > 20 && falta < m.target / 4)) {
-                return Copilot.mision(m.title, falta)
+                return Crew.misionCerca(m.title, falta)
             }
         }
 
@@ -228,8 +288,8 @@ class Game(
         val rival = biggestRival
         if (rival != null) {
             val who = Rivals.name(rival.nameIdx)
-            return if (rival.radius > planetRadius) Copilot.rivalMayor(who)
-            else Copilot.rivalMenor(who)
+            return if (rival.radius > planetRadius) Crew.rivalMayor(who)
+            else Crew.rivalMenor(who)
         }
 
         // 5. En que nos estamos convirtiendo
@@ -248,19 +308,19 @@ class Game(
                 energy -> "ardiente"
                 else -> "viviente"
             }
-            if (top > 10) return Copilot.rumboCerca(recurso, destino)
+            if (top > 10) return Crew.rumboCerca(recurso, destino)
         } else {
-            return Copilot.rumbo(t.title.lowercase())
+            return Crew.rumbo(t.title.lowercase())
         }
 
         // 6. Cristal sin gastar
-        if (crystal >= 40) return Copilot.cristal(crystal)
+        if (crystal >= 40) return Crew.cristal(crystal)
 
         // 7. Combo en marcha
-        if (combo >= 15) return Copilot.combo(combo)
+        if (combo >= 15) return Crew.combo(combo)
 
-        // 8. Y si no hay nada que decir, se dice algo bonito
-        return Copilot.ambiente[rnd.nextInt(Copilot.ambiente.size)]
+        // 8. Y si no hay nada que decir, se cuenta algo del universo
+        return Crew.dato(regionIndex, rnd)
     }
 
     // --- Mutador: la regla que cambia toda la partida ---
@@ -294,8 +354,14 @@ class Game(
         }
         pulseTimer = pulse.seconds
         when (pulse) {
-            Pulse.COSECHA -> announce("Cosecha: el universo se calma")
-            Pulse.TURBULENCIA -> announce("Turbulencia: escasea y aprieta")
+            Pulse.COSECHA -> {
+                announce("Cosecha: el universo se calma")
+                if (runTime > 20f) voice.say(Crew.calma[rnd.nextInt(Crew.calma.size)])
+            }
+            Pulse.TURBULENCIA -> {
+                announce("Turbulencia: escasea y aprieta")
+                voice.say(Crew.turbulencia[rnd.nextInt(Crew.turbulencia.size)], true)
+            }
             Pulse.SUCESO -> triggerEvent()
         }
     }
@@ -336,7 +402,7 @@ class Game(
         entities.add(e)
         val who = Rivals.name(e.nameIdx)
         announce("$who: ${Rivals.taunt(e.nameIdx)}")
-        voice.say("Rival detectado. $who.")
+        voice.say(Crew.rivalDetectado(who))
     }
 
     /** El rival caza recursos, crece y te disputa el espacio. */
@@ -411,7 +477,7 @@ class Game(
         crystal += m.reward
         missionText = m.title
         missionBanner = 3f
-        voice.say(Lines.mision)
+        voice.say(Crew.mision[rnd.nextInt(Crew.mision.size)])
         haptics.big()
         sfx.levelUp()
         pushFloat(px, py - planetRadius * 1.8f, "+${m.reward}", Palette.LIFE, true)
@@ -443,7 +509,10 @@ class Game(
     }
 
     // --- Hitos: un tesoro en el corazon de cada region ---
-    class Landmark(val x: Float, val y: Float, val region: Region, var taken: Boolean = false)
+    class Landmark(
+        val x: Float, val y: Float, val region: Region,
+        var taken: Boolean = false, var orbitAnnounced: Boolean = false
+    )
 
     val landmarks = ArrayList<Landmark>()
     var landmarkBanner = 0f; private set
@@ -483,7 +552,7 @@ class Game(
                 energy += 30
                 missionProgress(Goal.ENCONTRAR_HITO)
                 landmarkName = l.region.landmark
-                voice.say(Lines.hito(l.region.landmark), true)
+                voice.say(Crew.hito(l.region.landmark), true)
                 landmarkBanner = 3.4f
                 hitStop = kotlin.math.max(hitStop, 0.2f)
                 haptics.big()
@@ -636,13 +705,15 @@ class Game(
         missions = Mission.roll(rnd, prefs.bestLevel)
         mutator = Mutator.roll(rnd)
         mutatorBanner = if (mutator == Mutator.NINGUNO) 0f else 4f
-        copilotLine = ""
-        copilotTime = 0f
         copilotTimer = 14f
         lastSuggestion = ""
+        talkTurn = 0
+        sightTimer = 3f
+        blackHoleSeenAt = -999f
+        cometSeenAt = -999f
         voice.say(
-            if (mutator == Mutator.NINGUNO) Lines.inicio[rnd.nextInt(Lines.inicio.size)]
-            else "${mutator.title}. ${mutator.desc}",
+            if (mutator == Mutator.NINGUNO) Crew.inicio[rnd.nextInt(Crew.inicio.size)]
+            else "Capitán, hoy el universo trae una regla nueva: ${mutator.title}. ${mutator.desc}",
             true
         )
         if (mutator == Mutator.COLOSO) {
@@ -879,7 +950,7 @@ class Game(
         hungerTimer += dt
         val grace = if (planetType == PlanetType.OCEANICO) HUNGER_GRACE * 2f else HUNGER_GRACE
         if (hungerTimer > grace * 2.5f && rnd.nextFloat() < dt * 0.25f) {
-            voice.say(Lines.hambre[rnd.nextInt(Lines.hambre.size)])
+            voice.say(Crew.hambre[rnd.nextInt(Crew.hambre.size)])
         }
         if (hungerTimer > grace) {
             val ramp = (1f + runTime / 240f).coerceAtMost(2f)
@@ -908,7 +979,7 @@ class Game(
         if (regionIndex > maxRegionIndex) {
             maxRegionIndex = regionIndex
             announce("Has entrado en ${region.name}")
-            voice.say(Lines.region(region.name), true)
+            voice.say(Crew.briefing[regionIndex.coerceIn(0, Crew.briefing.size - 1)], true)
             sfx.evolve()
         }
         if (landmarkBanner > 0f) landmarkBanner -= dt
@@ -987,7 +1058,7 @@ class Game(
         shake = kotlin.math.max(shake, 0.35f)
         if (gateWarning <= 0f) {
             gateWarning = 3f
-            voice.say(Lines.frontera)
+            voice.say(Crew.frontera)
             announce("Frontera sellada: necesitas mas masa")
             sfx.impact()
         }
@@ -1268,7 +1339,7 @@ class Game(
                 missionProgress(Goal.DEVORAR_RIVAL)
                 val who = Rivals.name(e.nameIdx)
                 announce("Has devorado a $who")
-                voice.say("$who ha dejado de ser un problema.")
+                voice.say(Crew.rivalAbsorbido(who))
             }
             Kind.ASTEROID -> {
                 missionProgress(Goal.ABSORBER_ASTEROIDES)
@@ -1311,7 +1382,7 @@ class Game(
             stageBanner = 2.6f
             hitStop = kotlin.math.max(hitStop, 0.16f)
             haptics.big()
-            Lines.evolucion[st]?.let { voice.say(it, true) }
+            Crew.evolucion[st]?.let { voice.say(it, true) }
             sfx.evolve()
             emit(px, py, Palette.CRYSTAL, 40, 320f)
         }
@@ -1342,7 +1413,7 @@ class Game(
         mass *= (1f - scaled)
         score = max(0L, score - 25L)
         emit(px, py, Palette.DANGER, 24, 260f)
-        if (rnd.nextFloat() < 0.4f) voice.say(Lines.golpe[rnd.nextInt(Lines.golpe.size)])
+        if (rnd.nextFloat() < 0.4f) voice.say(Crew.golpe[rnd.nextInt(Crew.golpe.size)])
         pushFloat(px, py - planetRadius * 1.3f, "-${(scaled * 100).toInt()}%", Palette.DANGER, true)
         sfx.impact()
         if (e.kind == Kind.METEOR) e.alive = false
@@ -1369,7 +1440,7 @@ class Game(
         deathAnim = 2.1f
         hitStop = 0.3f
         haptics.death()
-        voice.say(Lines.muerte[rnd.nextInt(Lines.muerte.size)], true)
+        voice.say(Crew.muerte[rnd.nextInt(Crew.muerte.size)], true)
         emit(px, py, Palette.DANGER, 90, 440f)
         emit(px, py, Palette.ROCK, 70, 300f)
         sfx.death()
@@ -1412,7 +1483,7 @@ class Game(
         comboTimer = 0f
         shake = 1f
         announce("Segunda oportunidad")
-        voice.say(Lines.renacer, true)
+        voice.say(Crew.renacer, true)
         haptics.big()
         sfx.evolve()
         emit(px, py, Palette.CRYSTAL, 70, 400f)
@@ -1589,7 +1660,7 @@ class Game(
         supernovaRadius = visibleWorldRadius() * 1.15f
         supernovaTimer = 8f
         announce("SUPERNOVA INMINENTE")
-        voice.say(Lines.supernova, true)
+        voice.say(Crew.supernova, true)
         haptics.big()
         sfx.evolve()
     }
@@ -1649,7 +1720,7 @@ class Game(
             }
         } else {
             announce("Sobreviviste a la supernova")
-            voice.say(Lines.supervivencia, true)
+            voice.say(Crew.supervivencia[rnd.nextInt(Crew.supervivencia.size)], true)
         }
 
         // Y deja atras la cosecha mas rica del juego
@@ -1672,6 +1743,7 @@ class Game(
 
     private fun meteorShower() {
         announce("Lluvia de meteoritos")
+        voice.say(Crew.lluvia[rnd.nextInt(Crew.lluvia.size)], true)
         val baseAng = rnd.nextFloat() * 6.2832f
         val d = visibleWorldRadius() * 1.2f
         repeat(9) {
@@ -1686,6 +1758,7 @@ class Game(
 
     private fun energyStorm() {
         announce("Tormenta de energia")
+        voice.say(Crew.tormenta[rnd.nextInt(Crew.tormenta.size)], true)
         repeat(22) {
             val a = rnd.nextFloat() * 6.2832f
             val d = visibleWorldRadius() * (0.3f + rnd.nextFloat() * 0.8f)
@@ -1696,6 +1769,7 @@ class Game(
 
     private fun spaceChest() {
         announce("Cofre espacial")
+        voice.say(Crew.cofre[rnd.nextInt(Crew.cofre.size)])
         val a = rnd.nextFloat() * 6.2832f
         val d = visibleWorldRadius() * 0.7f
         val e = Spawner.create(Kind.CHEST, px + cos(a) * d, py + sin(a) * d, planetRadius, rnd)

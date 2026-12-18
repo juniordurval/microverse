@@ -14,7 +14,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val prefs = Prefs(context)
     private val sfx = Sfx(prefs)
     private val haptics = Haptics(context, prefs)
-    private val ambient = Ambient(prefs)
+    private val music = Music(prefs)
     private val voice = Narrator(context, prefs)
     private val game = Game(prefs, sfx, haptics, voice)
     private val renderer = Renderer()
@@ -33,17 +33,24 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var lastPhase: Phase? = null
     private var topInset = 0f
     private var bottomInset = 0f
+    private var leftInset = 0f
+    private var rightInset = 0f
 
     init {
         holder.addCallback(this)
         isFocusable = true
         sfx.prepare()
+        voice.onSpeaking = { music.duck(it) }
     }
 
-    fun setInsets(top: Float, bottom: Float) {
+    private var greeted = false
+
+    fun setInsets(top: Float, bottom: Float, left: Float = 0f, right: Float = 0f) {
         topInset = top
         bottomInset = bottom
-        if (width > 0) hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
+        leftInset = left
+        rightInset = right
+        if (width > 0) hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset, leftInset, rightInset)
     }
 
     // ------------------------------------------------------------------
@@ -54,10 +61,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         game.resize(width.toFloat(), height.toFloat())
-        hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
+        hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset, leftInset, rightInset)
         renderer.buildStars(width, height)
         game.prepareMenu()
         if (!prefs.tutorialSeen && game.phase == Phase.MENU) game.startTutorial()
+        if (!greeted) {
+            greeted = true
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            voice.say(Crew.saludo(hour), true)
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -72,7 +84,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     fun pause() {
-        ambient.stop()
+        music.stop()
         voice.stop()
         if (game.phase == Phase.PLAYING) {
             game.pause()
@@ -88,7 +100,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     fun destroy() {
         pause()
         voice.release()
-        ambient.release()
+        music.release()
         sfx.release()
         renderer.release()
     }
@@ -122,7 +134,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             renderer.tick(dt)
             hud.tick(dt)
 
-            if (game.phase == Phase.PLAYING) ambient.setRegion(game.regionIndex) else ambient.stop()
+            music.setMood(
+                when (game.phase) {
+                    Phase.PLAYING, Phase.PAUSED, Phase.DEAD -> game.regionIndex
+                    else -> SpaceJazz.MENU
+                }
+            )
 
             val ph = game.phase
             if (ph != lastPhase) {
@@ -213,7 +230,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     when {
                         hud.soundRect.contains(x, y) -> {
                             prefs.soundOn = !prefs.soundOn
-                            if (!prefs.soundOn) ambient.stop()
+                            if (!prefs.soundOn) music.stop()
                         }
                         prefs.dailyAvailable && hud.dailyRect.contains(x, y) -> {
                             val got = prefs.claimDaily()
@@ -225,7 +242,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                         }
                         hud.voiceRect.contains(x, y) -> {
                             prefs.voiceOn = !prefs.voiceOn
-                            if (prefs.voiceOn) voice.say("Nucleo en linea.", true) else voice.stop()
+                            if (prefs.voiceOn) voice.say(Crew.enLinea, true) else voice.stop()
                         }
                         hud.nameRect.contains(x, y) -> onRequestName?.invoke()
                         hud.helpRect.contains(x, y) -> game.startTutorial()
@@ -351,6 +368,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     game.tryBoost()
                 } else if (hud.shieldRect.contains(x, y)) {
                     game.tryShield()
+                } else if (hud.talkRect.contains(x, y)) {
+                    game.talkToCrew()
+                    haptics.pop()
                 } else if (controlPointer == -1) {
                     controlPointer = id
                     game.onTouchDown(x, y)

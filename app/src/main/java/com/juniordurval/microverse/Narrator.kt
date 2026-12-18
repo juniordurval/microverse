@@ -2,53 +2,108 @@ package com.juniordurval.microverse
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import java.util.Locale
 
 /**
- * NUCLEO: la conciencia del planeta. Habla con la voz que el propio Android
- * trae instalada, asi que da personalidad al juego sin pesar ni un byte y sin
- * depender de un actor de doblaje.
+ * La voz de LIRA, la oficial de navegacion. Usa el motor de voz que el propio
+ * Android trae instalado, pero elige la voz mas natural disponible en espanol
+ * y habla a ritmo de conversacion. Todo lo que dice tambien queda escrito en
+ * pantalla, para quien juega sin sonido.
  */
 class Narrator(context: Context, private val prefs: Prefs) {
 
     private var tts: TextToSpeech? = null
-    private var available = false
+    @Volatile private var available = false
     private var lastSpoke = 0L
     private var counter = 0
+    private var pending: String? = null
+    @Volatile private var speaking = 0
+
+    /** Lo ultimo que dijo, para el subtitulo. */
+    @Volatile var caption = ""; private set
+    @Volatile var captionAt = 0L; private set
+
+    /** Se llama al empezar y terminar de hablar: la musica se aparta. */
+    var onSpeaking: ((Boolean) -> Unit)? = null
 
     init {
         try {
             tts = TextToSpeech(context.applicationContext) { status ->
                 if (status != TextToSpeech.SUCCESS) return@TextToSpeech
                 val engine = tts ?: return@TextToSpeech
-                val result = try {
-                    engine.setLanguage(Locale("es", "ES"))
+                if (!pickVoice(engine)) return@TextToSpeech
+                try {
+                    // Ritmo de conversacion: ni robot grave ni locutor acelerado
+                    engine.setPitch(1.04f)
+                    engine.setSpeechRate(1.0f)
                 } catch (t: Throwable) {
-                    TextToSpeech.LANG_NOT_SUPPORTED
-                }
-                if (result == TextToSpeech.LANG_MISSING_DATA ||
-                    result == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    val alt = try {
-                        engine.setLanguage(Locale("es"))
-                    } catch (t: Throwable) {
-                        TextToSpeech.LANG_NOT_SUPPORTED
-                    }
-                    if (alt == TextToSpeech.LANG_MISSING_DATA ||
-                        alt == TextToSpeech.LANG_NOT_SUPPORTED
-                    ) return@TextToSpeech
                 }
                 try {
-                    // Grave y pausada: NUCLEO lleva mucho tiempo despierta
-                    engine.setPitch(0.82f)
-                    engine.setSpeechRate(0.92f)
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            speaking++
+                            onSpeaking?.invoke(true)
+                        }
+
+                        override fun onDone(utteranceId: String?) = finished()
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) = finished()
+
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) = finished()
+                    })
                 } catch (t: Throwable) {
                 }
                 available = true
+                pending?.let { say(it, true) }
+                pending = null
             }
         } catch (t: Throwable) {
             available = false
         }
+    }
+
+    private fun finished() {
+        speaking = (speaking - 1).coerceAtLeast(0)
+        if (speaking == 0) onSpeaking?.invoke(false)
+    }
+
+    /**
+     * Busca la voz en espanol de mas calidad que funcione sin conexion.
+     * Prefiere el espanol latinoamericano y cae al de Espana si no hay otro.
+     */
+    private fun pickVoice(engine: TextToSpeech): Boolean {
+        val best: Voice? = try {
+            engine.voices
+                ?.filter { v ->
+                    v.locale.language == "es" &&
+                        !v.isNetworkConnectionRequired &&
+                        v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
+                }
+                ?.maxByOrNull { v ->
+                    val country = when (v.locale.country) {
+                        "US", "MX", "419", "CO", "AR", "CL", "PE", "VE", "DO", "HN" -> 60
+                        "ES" -> 20
+                        else -> 40
+                    }
+                    v.quality + country - v.latency / 10
+                }
+        } catch (t: Throwable) {
+            null
+        }
+        if (best != null) {
+            try {
+                if (engine.setVoice(best) == TextToSpeech.SUCCESS) return true
+            } catch (t: Throwable) {
+            }
+        }
+        for (loc in arrayOf(Locale("es", "US"), Locale("es", "MX"), Locale("es", "ES"), Locale("es"))) {
+            val r = try { engine.setLanguage(loc) } catch (t: Throwable) { TextToSpeech.LANG_NOT_SUPPORTED }
+            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) return true
+        }
+        return false
     }
 
     /**
@@ -56,11 +111,18 @@ class Narrator(context: Context, private val prefs: Prefs) {
      *               esperar, como la supernova.
      */
     fun say(line: String, urgent: Boolean = false) {
-        if (!available || !prefs.voiceOn || line.isEmpty()) return
+        if (line.isEmpty()) return
         val now = System.currentTimeMillis()
-        // Sin este freno, NUCLEO se vuelve insoportable
+        // Sin este freno, la tripulacion no se callaria nunca
         if (!urgent && now - lastSpoke < 4200L) return
         lastSpoke = now
+        caption = line
+        captionAt = now
+        if (!prefs.voiceOn) return
+        if (!available) {
+            pending = line
+            return
+        }
         val engine = tts ?: return
         try {
             counter++
@@ -74,8 +136,20 @@ class Narrator(context: Context, private val prefs: Prefs) {
         }
     }
 
+    /** Segundos que lleva el subtitulo en pantalla. */
+    fun captionAge(): Float = (System.currentTimeMillis() - captionAt) / 1000f
+
+    /** Cuanto debe quedarse el subtitulo: lo que tarda en leerse. */
+    fun captionLife(): Float = 3f + caption.length * 0.062f
+
+    fun clearCaption() {
+        caption = ""
+    }
+
     fun stop() {
         try { tts?.stop() } catch (t: Throwable) { }
+        speaking = 0
+        onSpeaking?.invoke(false)
     }
 
     fun release() {
@@ -87,110 +161,6 @@ class Narrator(context: Context, private val prefs: Prefs) {
         tts = null
         available = false
     }
-}
-
-/**
- * La voz de NUCLEO. Copiloto del planeta: lleva despierta mas tiempo del que
- * puede recordar, ha visto nacer y apagarse mundos, y habla despacio. No hace
- * chistes. Observa, acompaña y, sobre todo, sugiere que hacer a continuacion.
- */
-object Lines {
-
-    val inicio = arrayOf(
-        "Otro comienzo. He perdido la cuenta de cuantos llevo.",
-        "Estas hecho del polvo de algo que ya existio. Vamos a ver en que te conviertes.",
-        "El universo no te esperaba. Aun asi, aqui estamos.",
-        "Despierto contigo. Es lo unico que se hacer."
-    )
-
-    val evolucion = mapOf(
-        Stage.PROTOPLANETA to "El agua ha encontrado donde quedarse. Ya no eres solo piedra.",
-        Stage.PLANETA_VIVO to "Algo respira en tu superficie. No sabe que existes.",
-        Stage.EVOLUCIONADO to "Se han encendido luces ahi abajo. Alguien mira el cielo esta noche.",
-        Stage.MUNDO_COSMICO to "Tienes anillos. Dentro de mil años alguien los vera desde muy lejos."
-    )
-
-    val hambre = arrayOf(
-        "El nucleo se enfria. Todo lo que se enfria termina quieto.",
-        "Necesitamos masa. El vacio no perdona la quietud.",
-        "Estamos encogiendo. Lo noto antes que tu."
-    )
-
-    val golpe = arrayOf(
-        "Hemos perdido corteza. Se puede recuperar.",
-        "Impacto. Sigo aqui.",
-        "Eso nos ha quitado años."
-    )
-
-    val muerte = arrayOf(
-        "Se apaga. Lo que fuimos solo queda en mi registro.",
-        "Nos deshacemos. Lo recordare por los dos.",
-        "Nada de esto permanecera. Nunca permanece."
-    )
-
-    val renacer = "Te he vuelto a montar. No desperdicies esta vez."
-    val supernova = "Esa estrella va a morir. Sal del circulo."
-    val supervivencia = "La onda nos paso de largo. Hoy no."
-    val mision = "Hecho. Queda menos de lo que habia."
-    val frontera = "No tenemos masa para cruzar. El vacio tambien pone condiciones."
-
-    fun region(name: String) = "$name. Aqui las reglas son otras."
-    fun hito(name: String) = "$name. Llevaba mucho tiempo en silencio."
-}
-
-/**
- * El copiloto mira el estado de la partida y dice lo unico util que se puede
- * decir en ese momento. Es lo que hace que el universo se sienta infinito: no
- * hay un guion, hay una lectura de lo que esta pasando.
- */
-object Copilot {
-
-    fun hito(name: String, dist: Int) =
-        "Senal a $dist unidades. $name. Merece el viaje."
-
-    fun frontera(region: String, falta: Int) =
-        "Para entrar en $region nos faltan $falta de masa."
-
-    fun fronteraLista(region: String) =
-        "Ya tenemos masa para $region. La frontera esta abierta."
-
-    fun mision(titulo: String, falta: Int) =
-        "$titulo. Faltan $falta."
-
-    fun rivalMayor(name: String) =
-        "$name nos supera en tamano. Evitalo hasta que crezcamos."
-
-    fun rivalMenor(name: String) =
-        "$name es mas pequeno que nosotros. Podemos devorarlo."
-
-    fun rumbo(tipo: String) =
-        "Vamos camino de un mundo $tipo. Sigue absorbiendo lo mismo."
-
-    fun rumboCerca(recurso: String, tipo: String) =
-        "Un poco mas de $recurso y seremos un mundo $tipo."
-
-    fun cristal(n: Int) =
-        "Llevamos $n de cristal. Eso sobrevive a tu muerte: gastalo arriba."
-
-    fun combo(n: Int) =
-        "$n seguidas. Mientras no te toquen, todo vale mas."
-
-    fun region(name: String) =
-        "Estamos en $name. Lo que aparece aqui no aparece en otro sitio."
-
-    /** Observaciones sin utilidad, solo para que el silencio no pese. */
-    val ambiente = arrayOf(
-        "Todo lo que absorbes fue antes otra cosa.",
-        "He visto encenderse estrellas en este borde. Ninguna sigue ahi.",
-        "El polvo que comes es mas viejo que cualquier recuerdo mio.",
-        "Hay mundos ahi fuera que nunca vamos a alcanzar. Esta bien.",
-        "El vacio no esta vacio. Solo esta lejos de todo.",
-        "Giramos. Es lo unico que no hemos dejado de hacer.",
-        "Algun dia dejaras de crecer. Todavia no.",
-        "Cada cosa que te tragas deja de existir por separado. Ahora es tuya.",
-        "Mido el tiempo en vueltas. Llevamos muchas.",
-        "No recuerdo el primer planeta que acompañe. Recuerdo que se apago."
-    )
 }
 
 /** Los rivales dejan de ser bolas y pasan a tener nombre. */
@@ -220,9 +190,9 @@ object Guardians {
     private val lore = mapOf(
         "Nucleo de la primera roca" to "La primera piedra que giro aqui. Todo empezo con ella.",
         "Estacion abandonada Kalix" to "Kalix dejo de responder hace seiscientos anos.",
-        "La estrella moribunda" to "Lleva mil anos muriendo. No tiene prisa.",
-        "El arbol de mundos" to "Algo crecio aqui. Algo enorme.",
-        "Corazon del Devorador" to "No deberiamos estar aqui."
+        "La estrella moribunda" to "Una gigante roja. Asi terminara nuestro Sol.",
+        "El arbol de mundos" to "Planetas unidos por puentes de gas y polvo.",
+        "Corazon del Devorador" to "Un agujero negro supermasivo. El borde de lo explorable."
     )
 
     fun lineFor(landmark: String): String = lore[landmark] ?: "Algo antiguo duerme aqui."
