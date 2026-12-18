@@ -9,6 +9,8 @@ on:
 jobs:
   capturas:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -41,3 +43,17 @@ jobs:
         with:
           name: informe-pruebas
           path: app/build/reports/tests/
+
+      # Tambien como pre-release, igual que los APK: se ve desde el movil sin
+      # descargar artefactos. Se reemplaza en cada ejecucion del mismo PR.
+      - name: Publicar capturas como pre-release
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="capturas-pr-${{ github.event.pull_request.number }}"
+          gh release delete "$tag" -y --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" app/build/screenshots/*.png \
+            --prerelease --target "${{ github.event.pull_request.head.sha }}" \
+            --title "Capturas del PR ${{ github.event.pull_request.number }}" \
+            --notes "Cada pantalla dibujada en horizontal (telefono y tablet)."
