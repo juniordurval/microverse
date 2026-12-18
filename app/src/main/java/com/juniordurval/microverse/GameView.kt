@@ -182,13 +182,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     hud.drawPaused(canvas, game)
                 }
                 Phase.DEAD -> {
-                    hud.drawPlaying(canvas, game)
-                    if (!game.dying) {
-                        if (game.awaitingRevive) {
-                            hud.drawReviveOffer(canvas, game, ads?.rewardedReady == true)
-                        } else {
-                            hud.drawDead(canvas, game, prefs)
-                        }
+                    if (game.dying) {
+                        hud.drawPlaying(canvas, game)
+                    } else if (game.awaitingRevive) {
+                        hud.drawReviveOffer(canvas, game, ads?.rewardedReady == true)
+                    } else {
+                        hud.drawDead(canvas, game, prefs)
                     }
                 }
             }

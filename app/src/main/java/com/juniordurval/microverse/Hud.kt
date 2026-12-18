@@ -88,91 +88,103 @@ class Hud {
         top = max(topInset, height * 0.025f)
         bottomPad = bottomInset
 
+        // Botones de accion, siempre en la esquina inferior derecha
         val bs = u * 13f
         val bx = w - u * 6f - bs
-        val by = h - bottomInset - u * 6f - bs
+        val by = h - bottomPad - u * 6f - bs
         boostRect.set(bx, by, bx + bs, by + bs)
         shieldRect.set(bx - bs - u * 4f, by, bx - u * 4f, by + bs)
-
-        val pw = u * 56f
-        val ph = u * 14f
-        val ph2 = u * 11f
-        val py0 = h * 0.52f
-        playRect.set((w - pw) / 2f, py0, (w + pw) / 2f, py0 + ph)
-        val uy = py0 + ph + u * 4f
-        upgradesRect.set((w - pw) / 2f, uy, (w + pw) / 2f, uy + ph2)
-        val ry = uy + ph2 + u * 3f
-        recordsRect.set((w - pw) / 2f, ry, (w + pw) / 2f, ry + ph2)
-
-        val recTop = top + u * 22f
-        val recH = (h * 0.78f - recTop) / recordRows.size
-        for (i in recordRows.indices) {
-            recordRows[i].set(
-                u * 5f, recTop + recH * i + u * 1f,
-                w - u * 5f, recTop + recH * (i + 1) - u * 1f
-            )
-        }
-        recordsBackRect.set((w - u * 36f) / 2f, h * 0.84f, (w + u * 36f) / 2f, h * 0.84f + u * 12f)
-        skinsBackRect.set((w - u * 36f) / 2f, h * 0.86f, (w + u * 36f) / 2f, h * 0.86f + u * 12f)
-
-        val rw2 = u * 60f
-        reviveRect.set((w - rw2) / 2f, h * 0.55f, (w + rw2) / 2f, h * 0.55f + u * 14f)
-        declineRect.set((w - u * 34f) / 2f, h * 0.70f, (w + u * 34f) / 2f, h * 0.70f + u * 10f)
-        doubleRect.set((w - u * 54f) / 2f, h * 0.625f, (w + u * 54f) / 2f, h * 0.625f + u * 11f)
 
         val ps = u * 9f
         pauseRect.set(w / 2f - ps / 2f, top + u * 1.5f, w / 2f + ps / 2f, top + u * 1.5f + ps)
 
-        val bw2 = u * 50f
-        resumeRect.set((w - bw2) / 2f, h * 0.48f, (w + bw2) / 2f, h * 0.48f + u * 13f)
-        exitRect.set((w - bw2) / 2f, h * 0.60f, (w + bw2) / 2f, h * 0.60f + u * 13f)
-
-        tutorialNextRect.set((w - bw2) / 2f, h * 0.78f, (w + bw2) / 2f, h * 0.78f + u * 13f)
-        tutorialSkipRect.set((w - u * 30f) / 2f, h * 0.88f, (w + u * 30f) / 2f, h * 0.88f + u * 10f)
-
-        val cardTop = top + u * 20f
-        val cardH = (h * 0.82f - cardTop) / stageCards.size
-        for (i in stageCards.indices) {
-            stageCards[i].set(
-                u * 5f, cardTop + cardH * i + u * 1f,
-                w - u * 5f, cardTop + cardH * (i + 1) - u * 1f
-            )
-        }
-
-        val ss2 = u * 11f
-        helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
-        vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
-        voiceRect.set(w - ss2 * 3f - u * 12f, top, w - ss2 * 2f - u * 12f, top + ss2)
-        musicRect.set(w - ss2 * 4f - u * 15f, top, w - ss2 * 3f - u * 15f, top + ss2)
-
-        val tabW = (w - u * 12f) / 2f
-        shopTabPower.set(u * 5f, top + u * 18f, u * 5f + tabW, top + u * 27f)
-        shopTabStyle.set(w - u * 5f - tabW, top + u * 18f, w - u * 5f, top + u * 27f)
-
-        val trailTop = top + u * 30f
-        val trailH = (h * 0.80f - trailTop) / trailRows.size
-        for (i in trailRows.indices) {
-            trailRows[i].set(
-                u * 5f, trailTop + trailH * i + u * 0.8f,
-                w - u * 5f, trailTop + trailH * (i + 1) - u * 0.8f
-            )
-        }
-
-        val rowTop = top + u * 31f
-        val rowH = (h * 0.80f - rowTop) / shopRows.size
-        for (i in shopRows.indices) {
-            shopRows[i].set(
-                u * 5f, rowTop + rowH * i + u * 1.5f,
-                w - u * 5f, rowTop + rowH * (i + 1) - u * 1.5f
-            )
-        }
-        val bw = u * 36f
-        shopBackRect.set((w - bw) / 2f, h * 0.84f, (w + bw) / 2f, h * 0.84f + u * 12f)
-        retryRect.set((w - pw) / 2f, h * 0.695f, (w + pw) / 2f, h * 0.695f + ph)
-        val mw = u * 36f
-        menuRect.set((w - mw) / 2f, h * 0.695f + ph + u * 4f, (w + mw) / 2f, h * 0.695f + ph * 1.85f + u * 4f)
+        // Interruptores del menu, de derecha a izquierda
         val ss = u * 11f
-        soundRect.set(w - ss - u * 6f, top, w - u * 6f, top + ss)
+        val gapS = u * 3f
+        helpRect.set(u * 6f, top, u * 6f + ss, top + ss)
+        soundRect.set(w - u * 6f - ss, top, w - u * 6f, top + ss)
+        vibrateRect.set(soundRect.left - gapS - ss, top, soundRect.left - gapS, top + ss)
+        voiceRect.set(vibrateRect.left - gapS - ss, top, vibrateRect.left - gapS, top + ss)
+        musicRect.set(voiceRect.left - gapS - ss, top, voiceRect.left - gapS, top + ss)
+
+        // Listas de pantalla completa
+        val listTop = top + (if (landscape) u * 24f else u * 26f)
+        val listBot = h * (if (landscape) 0.80f else 0.80f)
+        layoutRows(shopRows, listTop, listBot)
+        layoutRows(trailRows, listTop, listBot)
+        layoutRows(recordRows, listTop, listBot)
+        layoutRows(stageCards, listTop, listBot)
+
+        val tabW = if (landscape) (w - u * 16f) / 2f else (w - u * 12f) / 2f
+        shopTabPower.set(u * 5f, top + u * 13f, u * 5f + tabW, top + u * 21f)
+        shopTabStyle.set(w - u * 5f - tabW, top + u * 13f, w - u * 5f, top + u * 21f)
+
+        if (landscape) {
+            val colL = w * 0.52f
+            val colR = w - u * 6f
+            val cw = colR - colL
+
+            doubleRect.set(colL, h * 0.565f, colR, h * 0.565f + u * 11f)
+            retryRect.set(colL, h * 0.715f, colL + cw * 0.56f, h * 0.715f + u * 13f)
+            menuRect.set(colL + cw * 0.64f, h * 0.715f, colR, h * 0.715f + u * 13f)
+
+            reviveRect.set(colL, h * 0.50f, colR, h * 0.50f + u * 15f)
+            declineRect.set(colL, h * 0.71f, colR, h * 0.71f + u * 12f)
+
+            val bw = w * 0.34f
+            resumeRect.set((w - bw) / 2f, h * 0.44f, (w + bw) / 2f, h * 0.44f + u * 14f)
+            exitRect.set((w - bw) / 2f, h * 0.66f, (w + bw) / 2f, h * 0.66f + u * 14f)
+            tutorialNextRect.set((w - bw) / 2f, h * 0.68f, (w + bw) / 2f, h * 0.68f + u * 13f)
+            tutorialSkipRect.set((w - bw * 0.6f) / 2f, h * 0.87f, (w + bw * 0.6f) / 2f, h * 0.87f + u * 10f)
+
+            val backW = w * 0.24f
+            shopBackRect.set((w - backW) / 2f, h * 0.865f, (w + backW) / 2f, h * 0.865f + u * 11f)
+            recordsBackRect.set(shopBackRect)
+            skinsBackRect.set(shopBackRect)
+        } else {
+            val pw = u * 56f
+            doubleRect.set((w - pw) / 2f, h * 0.675f, (w + pw) / 2f, h * 0.675f + u * 11f)
+            retryRect.set((w - pw) / 2f, h * 0.80f, (w + pw) / 2f, h * 0.80f + u * 13f)
+            menuRect.set((w - u * 36f) / 2f, h * 0.915f, (w + u * 36f) / 2f, h * 0.915f + u * 10f)
+
+            reviveRect.set((w - u * 60f) / 2f, h * 0.55f, (w + u * 60f) / 2f, h * 0.55f + u * 14f)
+            declineRect.set((w - u * 34f) / 2f, h * 0.70f, (w + u * 34f) / 2f, h * 0.70f + u * 10f)
+
+            val bw2 = u * 50f
+            resumeRect.set((w - bw2) / 2f, h * 0.48f, (w + bw2) / 2f, h * 0.48f + u * 13f)
+            exitRect.set((w - bw2) / 2f, h * 0.60f, (w + bw2) / 2f, h * 0.60f + u * 13f)
+            tutorialNextRect.set((w - bw2) / 2f, h * 0.78f, (w + bw2) / 2f, h * 0.78f + u * 13f)
+            tutorialSkipRect.set((w - u * 30f) / 2f, h * 0.88f, (w + u * 30f) / 2f, h * 0.88f + u * 10f)
+
+            val backW = u * 36f
+            shopBackRect.set((w - backW) / 2f, h * 0.855f, (w + backW) / 2f, h * 0.855f + u * 12f)
+            recordsBackRect.set(shopBackRect)
+            skinsBackRect.set(shopBackRect)
+        }
+    }
+
+    /** Las listas largas se reparten en dos columnas cuando hay ancho de sobra. */
+    private fun layoutRows(rects: Array<RectF>, topY: Float, botY: Float) {
+        if (rects.isEmpty()) return
+        if (landscape) {
+            val perCol = (rects.size + 1) / 2
+            val colW = (w - u * 16f) / 2f
+            val rh = (botY - topY) / perCol
+            for (i in rects.indices) {
+                val col = i / perCol
+                val row = i % perCol
+                val x0 = u * 5f + col * (colW + u * 6f)
+                rects[i].set(x0, topY + rh * row + u * 0.7f, x0 + colW, topY + rh * (row + 1) - u * 0.7f)
+            }
+        } else {
+            val rh = (botY - topY) / rects.size
+            for (i in rects.indices) {
+                rects[i].set(
+                    u * 5f, topY + rh * i + u * 0.9f,
+                    w - u * 5f, topY + rh * (i + 1) - u * 0.9f
+                )
+            }
+        }
     }
 
     fun tick(dt: Float) { time += dt }
@@ -357,47 +369,74 @@ class Hud {
     /** La oferta de segunda oportunidad, antes de cerrar la partida. */
     fun drawReviveOffer(canvas: Canvas, g: Game, adReady: Boolean) {
         fill.shader = null
-        fill.color = Color.argb(205, 10, 4, 12)
+        fill.color = Color.argb(232, 10, 4, 12)
         canvas.drawRect(0f, 0f, w, h, fill)
 
-        text.textAlign = Paint.Align.CENTER
-        text.color = Palette.DANGER
-        text.textSize = fitText(text, "PLANETA DESTRUIDO", w - u * 10f, u * 8f)
-        canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.26f, text)
+        if (landscape) {
+            val cx = w * 0.26f
+            StageArt.portrait(canvas, cx, h * 0.46f, u * 18f, g.maxStage, g.planetType, fill, stroke, time)
+            fill.style = Paint.Style.FILL
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.6f
+            canvas.drawText("Nivel ${g.maxLevel}  ·  ${formatScore(g.score)} puntos", cx, h * 0.80f, textThin)
 
-        textThin.textAlign = Paint.Align.CENTER
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.8f
-        canvas.drawText(g.deathCause, w / 2f, h * 0.305f, textThin)
+            val rx = w * 0.52f
+            val colW = w - u * 6f - rx
+            text.textAlign = Paint.Align.LEFT
+            text.color = Palette.DANGER
+            text.textSize = fitText(text, "PLANETA DESTRUIDO", colW, u * 8f)
+            canvas.drawText("PLANETA DESTRUIDO", rx, h * 0.17f, text)
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = fitText(textThin, g.deathCause, colW, u * 3.8f)
+            canvas.drawText(g.deathCause, rx, h * 0.235f, textThin)
 
-        text.color = Palette.TEXT
-        text.textSize = u * 6f
-        canvas.drawText("Nivel ${g.maxLevel}  ·  ${formatScore(g.score)}", w / 2f, h * 0.38f, text)
-
-        textThin.color = Palette.TEXT
-        textThin.textSize = u * 4f
-        canvas.drawText("Vuelve con la mitad de tu masa", w / 2f, h * 0.45f, textThin)
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.2f
-        canvas.drawText("una sola vez por partida", w / 2f, h * 0.485f, textThin)
+            text.color = Palette.TEXT
+            text.textSize = fitText(text, "Vuelve con la mitad de tu masa", colW, u * 5.4f)
+            canvas.drawText("Vuelve con la mitad de tu masa", rx, h * 0.345f, text)
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.2f
+            canvas.drawText("una sola vez por partida", rx, h * 0.40f, textThin)
+        } else {
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.DANGER
+            text.textSize = fitText(text, "PLANETA DESTRUIDO", w - u * 10f, u * 8f)
+            canvas.drawText("PLANETA DESTRUIDO", w / 2f, h * 0.26f, text)
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.8f
+            canvas.drawText(g.deathCause, w / 2f, h * 0.305f, textThin)
+            text.color = Palette.TEXT
+            text.textSize = u * 6f
+            canvas.drawText("Nivel ${g.maxLevel}  ·  ${formatScore(g.score)}", w / 2f, h * 0.38f, text)
+            textThin.color = Palette.TEXT
+            textThin.textSize = u * 4f
+            canvas.drawText("Vuelve con la mitad de tu masa", w / 2f, h * 0.45f, textThin)
+        }
 
         if (adReady) {
-            val glow = 0.75f + 0.25f * sin(time * 4f)
-            drawBigButton(canvas, reviveRect, "CONTINUAR  ▸  VER ANUNCIO", Palette.LIFE, glow)
+            drawBigButton(canvas, reviveRect, "CONTINUAR  ▸  VER ANUNCIO", Palette.LIFE,
+                0.75f + 0.25f * sin(time * 4f))
         } else {
             drawBigButton(canvas, reviveRect, "ANUNCIO NO DISPONIBLE", Color.argb(90, 150, 155, 180), 1f)
         }
-        drawBigButton(canvas, declineRect, "NO, GRACIAS", Color.argb(130, 160, 165, 190), 1f)
+        drawBigButton(canvas, declineRect, "NO, GRACIAS", Color.argb(140, 160, 165, 190), 1f)
 
-        // Cuenta atras
         val frac = (g.reviveCountdown / 9f).coerceIn(0f, 1f)
-        val bw = u * 40f
-        r.set(w / 2f - bw / 2f, h * 0.805f, w / 2f - bw / 2f + bw * frac, h * 0.805f + u * 1.4f)
+        val bw = declineRect.width()
+        val by2 = declineRect.bottom + u * 4f
+        fill.shader = null
+        fill.color = Color.argb(70, 255, 255, 255)
+        r.set(declineRect.left, by2, declineRect.right, by2 + u * 1.3f)
+        canvas.drawRoundRect(r, u * 0.7f, u * 0.7f, fill)
+        r.set(declineRect.left, by2, declineRect.left + bw * frac, by2 + u * 1.3f)
         fill.color = Palette.DANGER
         canvas.drawRoundRect(r, u * 0.7f, u * 0.7f, fill)
+        textThin.textAlign = Paint.Align.CENTER
         textThin.color = Palette.TEXT_DIM
         textThin.textSize = u * 3f
-        canvas.drawText("${g.reviveCountdown.toInt() + 1} s", w / 2f, h * 0.845f, textThin)
+        canvas.drawText("${g.reviveCountdown.toInt() + 1} s", declineRect.centerX(), by2 + u * 5.6f, textThin)
     }
 
     private fun drawBanner(canvas: Canvas, title: String, sub: String, y: Float, c1: Int, c2: Int) {
@@ -720,7 +759,7 @@ class Hud {
         }
 
         // --- Meta en curso ---
-        val barY = if (landscape) h * 0.78f else h * 0.452f
+        val barY = if (landscape) h * 0.70f else h * 0.452f
         val barCx = cxP
         val barW = if (landscape) w * 0.4f else w * 0.62f
         r.set(barCx - barW / 2f, barY, barCx + barW / 2f, barY + u * 1.6f)
@@ -787,7 +826,7 @@ class Hud {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.TEXT_DIM
             textThin.textSize = u * 2.9f
-            canvas.drawText("racha diaria: ${prefs.dailyStreak}", barCx, barY + u * 9.6f, textThin)
+            canvas.drawText("racha diaria: ${prefs.dailyStreak}", barCx, barY + u * 10f, textThin)
         }
 
         // --- Botones ---
@@ -822,89 +861,127 @@ class Hud {
 
     fun drawDead(canvas: Canvas, g: Game, prefs: Prefs) {
         fill.shader = null
-        fill.color = Color.argb(205, 10, 4, 12)
+        fill.color = Color.argb(236, 9, 5, 14)
         canvas.drawRect(0f, 0f, w, h, fill)
 
-        text.textAlign = Paint.Align.CENTER
-        text.color = Palette.DANGER
-        text.textSize = u * 7.5f
-        canvas.drawText("PLANETA DESTRUIDO", w / 2f, top + u * 11f, text)
-
-        textThin.textAlign = Paint.Align.CENTER
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.8f
-        canvas.drawText(g.deathCause, w / 2f, top + u * 16f, textThin)
-
-        // El mundo que llegaste a crear
         val type = g.planetType
-        StageArt.portrait(canvas, w / 2f, h * 0.30f, u * 13f, g.maxStage, type, fill, stroke, time)
-        fill.style = Paint.Style.FILL
-
-        text.color = Palette.TEXT
-        text.textSize = u * 5.4f
-        canvas.drawText("${g.maxStage.title}  ·  ${type.title}", w / 2f, h * 0.395f, text)
-        textThin.color = type.tint
-        textThin.textSize = u * 3.2f
-        canvas.drawText("Nivel ${g.maxLevel}  ·  mejor combo ${g.bestCombo}", w / 2f, h * 0.425f, textThin)
-
-        text.color = Palette.TEXT
-        text.textSize = u * 10f
-        canvas.drawText(formatScore(g.score), w / 2f, h * 0.485f, text)
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.4f
-        canvas.drawText("puntos", w / 2f, h * 0.512f, textThin)
-
-        // Que te llevas
         val rw = g.lastReward
-        var yy = h * 0.555f
-        if (rw != null) {
+        val done = g.missions.count { it.done }
+
+        if (landscape) {
+            // Izquierda: el mundo que llegaste a crear
+            val cx = w * 0.25f
+            StageArt.portrait(canvas, cx, h * 0.40f, u * 20f, g.maxStage, type, fill, stroke, time)
+            fill.style = Paint.Style.FILL
+
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.TEXT
+            text.textSize = fitText(text, "${g.maxStage.title} · ${type.title}", w * 0.44f, u * 6f)
+            canvas.drawText("${g.maxStage.title} · ${type.title}", cx, h * 0.74f, text)
+
+            textThin.textAlign = Paint.Align.CENTER
+            textThin.color = type.tint
             textThin.textSize = u * 3.6f
-            textThin.color = Palette.TEXT_DIM
-            canvas.drawText("${rw.crystalCollected} recogido   +${rw.coinsFromScore} por puntos", w / 2f, yy, textThin)
-            yy += u * 5f
-            if (rw.milestoneCrystal > 0) {
-                textThin.color = Palette.ENERGY
-                canvas.drawText("META  +${rw.milestoneCrystal} cristal", w / 2f, yy, textThin)
-                yy += u * 5f
+            canvas.drawText("Nivel ${g.maxLevel}   ·   mejor combo ${g.bestCombo}", cx, h * 0.825f, textThin)
+
+            if (g.mutator != Mutator.NINGUNO) {
+                textThin.color = g.mutator.color
+                textThin.textSize = u * 3.2f
+                canvas.drawText(g.mutator.title, cx, h * 0.90f, textThin)
             }
-            text.color = Palette.CRYSTAL
-            text.textSize = u * 5f
-            canvas.drawText("+${rw.total} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, yy, text)
-        }
 
-        if (g.mutator != Mutator.NINGUNO) {
-            textThin.textAlign = Paint.Align.CENTER
-            textThin.color = g.mutator.color
+            // Derecha: resultado y decisiones
+            val rx = w * 0.52f
+            val colW = w - u * 6f - rx
+            text.textAlign = Paint.Align.LEFT
+            text.color = Palette.DANGER
+            text.textSize = fitText(text, "PLANETA DESTRUIDO", colW, u * 8f)
+            canvas.drawText("PLANETA DESTRUIDO", rx, h * 0.145f, text)
+
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = fitText(textThin, g.deathCause, colW, u * 3.8f)
+            canvas.drawText(g.deathCause, rx, h * 0.21f, textThin)
+
+            text.color = Palette.TEXT
+            text.textSize = fitText(text, formatScore(g.score), colW * 0.75f, u * 11f)
+            canvas.drawText(formatScore(g.score), rx, h * 0.335f, text)
+            textThin.color = Palette.TEXT_DIM
             textThin.textSize = u * 3.2f
-            canvas.drawText(g.mutator.title, w / 2f, h * 0.585f, textThin)
-        }
+            canvas.drawText("puntos", rx, h * 0.385f, textThin)
 
-        val doneCount = g.missions.count { it.done }
-        if (g.missions.isNotEmpty()) {
+            if (rw != null) {
+                textThin.color = Palette.TEXT_DIM
+                textThin.textSize = u * 3.2f
+                val linea = "${rw.crystalCollected} recogido   +${rw.coinsFromScore} por puntos" +
+                    (if (rw.milestoneCrystal > 0) "   +${rw.milestoneCrystal} meta" else "")
+                textThin.textSize = fitText(textThin, linea, colW, u * 3.2f)
+                canvas.drawText(linea, rx, h * 0.445f, textThin)
+
+                text.color = Palette.CRYSTAL
+                text.textSize = fitText(text, "+${rw.total} cristal · tienes ${prefs.crystalBank}", colW, u * 5f)
+                canvas.drawText("+${rw.total} cristal · tienes ${prefs.crystalBank}", rx, h * 0.505f, text)
+            }
+
+            textThin.color = if (prefs.lastScoreWasRecord) Palette.ENERGY else Palette.TEXT_DIM
+            textThin.textSize = u * 3.2f
+            canvas.drawText(
+                if (prefs.lastScoreWasRecord) "NUEVO RECORD   ·   misiones $done/${g.missions.size}"
+                else "misiones $done/${g.missions.size}",
+                rx, h * 0.542f, textThin
+            )
+        } else {
+            text.textAlign = Paint.Align.CENTER
+            text.color = Palette.DANGER
+            text.textSize = fitText(text, "PLANETA DESTRUIDO", w - u * 10f, u * 7.5f)
+            canvas.drawText("PLANETA DESTRUIDO", w / 2f, top + u * 11f, text)
             textThin.textAlign = Paint.Align.CENTER
-            textThin.color = if (doneCount > 0) Palette.LIFE else Palette.TEXT_DIM
-            textThin.textSize = u * 3.4f
-            canvas.drawText("misiones $doneCount/${g.missions.size}", w / 2f, h * 0.615f, textThin)
-        }
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.8f
+            canvas.drawText(g.deathCause, w / 2f, top + u * 16f, textThin)
 
-        if (prefs.lastScoreWasRecord) {
-            text.color = Palette.ENERGY
-            text.textSize = u * 4.4f
-            canvas.drawText("NUEVO RECORD", w / 2f, h * 0.648f, text)
+            StageArt.portrait(canvas, w / 2f, h * 0.30f, u * 13f, g.maxStage, type, fill, stroke, time)
+            fill.style = Paint.Style.FILL
+
+            text.color = Palette.TEXT
+            text.textSize = u * 5.4f
+            canvas.drawText("${g.maxStage.title}  ·  ${type.title}", w / 2f, h * 0.395f, text)
+            textThin.color = type.tint
+            textThin.textSize = u * 3.2f
+            canvas.drawText("Nivel ${g.maxLevel}  ·  mejor combo ${g.bestCombo}", w / 2f, h * 0.425f, textThin)
+
+            text.color = Palette.TEXT
+            text.textSize = u * 10f
+            canvas.drawText(formatScore(g.score), w / 2f, h * 0.49f, text)
+            textThin.color = Palette.TEXT_DIM
+            textThin.textSize = u * 3.4f
+            canvas.drawText("puntos", w / 2f, h * 0.517f, textThin)
+
+            if (rw != null) {
+                canvas.drawText("${rw.crystalCollected} recogido   +${rw.coinsFromScore} por puntos", w / 2f, h * 0.557f, textThin)
+                text.color = Palette.CRYSTAL
+                text.textSize = u * 4.6f
+                canvas.drawText("+${rw.total} cristal  ·  tienes ${prefs.crystalBank}", w / 2f, h * 0.60f, text)
+            }
+            textThin.color = if (prefs.lastScoreWasRecord) Palette.ENERGY else Palette.TEXT_DIM
+            canvas.drawText(
+                if (prefs.lastScoreWasRecord) "NUEVO RECORD  ·  misiones $done/${g.missions.size}"
+                else "misiones $done/${g.missions.size}",
+                w / 2f, h * 0.638f, textThin
+            )
         }
 
         if (g.canDoubleReward) {
-            val glow = 0.75f + 0.25f * sin(time * 3.4f)
-            drawBigButton(canvas, doubleRect, "DOBLAR CRISTAL  ▸  ANUNCIO", Palette.ENERGY, glow)
+            drawBigButton(canvas, doubleRect, "DOBLAR CRISTAL  ▸  ANUNCIO", Palette.ENERGY,
+                0.75f + 0.25f * sin(time * 3.4f))
         } else if (g.rewardDoubled) {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.ENERGY
             textThin.textSize = u * 3.4f
-            canvas.drawText("recompensa doblada", w / 2f, doubleRect.centerY(), textThin)
+            canvas.drawText("recompensa doblada", doubleRect.centerX(), doubleRect.centerY() + u, textThin)
         }
-
         drawBigButton(canvas, retryRect, "REINTENTAR", Palette.CRYSTAL, 1f)
-        drawBigButton(canvas, menuRect, "MENU", Color.argb(140, 160, 165, 190), 1f)
+        drawBigButton(canvas, menuRect, "MENU", Color.argb(150, 160, 165, 190), 1f)
     }
 
     // ------------------------------------------------------------------
@@ -992,13 +1069,6 @@ class Hud {
         text.color = Palette.CRYSTAL
         text.textSize = u * 6f
         canvas.drawText(prefs.crystalBank.toString(), w - u * 5f, top + u * 10f, text)
-        textThin.textAlign = Paint.Align.RIGHT
-        textThin.color = Palette.TEXT_DIM
-        textThin.textSize = u * 3.4f
-        canvas.drawText("cristal cosmico", w - u * 5f, top + u * 14.5f, textThin)
-
-        textThin.textAlign = Paint.Align.LEFT
-        canvas.drawText("El cristal que juntas sobrevive a la muerte.", u * 5f, top + u * 14.5f, textThin)
 
         val ups = Upgrade.values()
         for (i in ups.indices) {

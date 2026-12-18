@@ -41,9 +41,10 @@ class Narrator(context: Context, private val prefs: Prefs) {
                 }
                 pickBestVoice(engine)
                 try {
-                    // Natural, apenas por debajo del tono neutro
-                    engine.setPitch(0.98f)
-                    engine.setSpeechRate(0.96f)
+                    // Tono natural y ritmo pausado: un tripulante hablando,
+                    // no una maquina leyendo.
+                    engine.setPitch(1.0f)
+                    engine.setSpeechRate(0.88f)
                 } catch (t: Throwable) {
                 }
                 available = true
