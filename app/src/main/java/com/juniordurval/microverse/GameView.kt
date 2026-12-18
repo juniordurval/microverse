@@ -14,7 +14,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val prefs = Prefs(context)
     private val sfx = Sfx(prefs)
     private val haptics = Haptics(context, prefs)
-    private val ambient = Ambient(prefs)
+    private val music = Music(prefs)
     private val voice = Narrator(context, prefs)
     private val game = Game(prefs, sfx, haptics, voice)
     private val renderer = Renderer()
@@ -72,7 +72,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     fun pause() {
-        ambient.stop()
+        music.stop()
         voice.stop()
         if (game.phase == Phase.PLAYING) {
             game.pause()
@@ -88,7 +88,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     fun destroy() {
         pause()
         voice.release()
-        ambient.release()
+        music.release()
         sfx.release()
         renderer.release()
     }
@@ -122,7 +122,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             renderer.tick(dt)
             hud.tick(dt)
 
-            if (game.phase == Phase.PLAYING) ambient.setRegion(game.regionIndex) else ambient.stop()
+            // Calma en cosecha y fuera de partida; tension cuando aprieta
+            val calm = game.phase != Phase.PLAYING || game.pulse == Game.Pulse.COSECHA
+            music.setMood(game.regionIndex, calm)
 
             val ph = game.phase
             if (ph != lastPhase) {
@@ -211,9 +213,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     val x = event.x
                     val y = event.y
                     when {
-                        hud.soundRect.contains(x, y) -> {
-                            prefs.soundOn = !prefs.soundOn
-                            if (!prefs.soundOn) ambient.stop()
+                        hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.musicRect.contains(x, y) -> {
+                            prefs.musicOn = !prefs.musicOn
+                            if (!prefs.musicOn) music.stop()
                         }
                         prefs.dailyAvailable && hud.dailyRect.contains(x, y) -> {
                             val got = prefs.claimDaily()

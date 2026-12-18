@@ -190,7 +190,7 @@ class Game(
         if (copilotTime > 0f) copilotTime -= dt
         copilotTimer -= dt
         if (copilotTimer > 0f) return
-        copilotTimer = 20f + rnd.nextFloat() * 10f
+        copilotTimer = 15f + rnd.nextFloat() * 8f
         val line = pickSuggestion()
         if (line.isEmpty() || line == lastSuggestion) return
         lastSuggestion = line
@@ -253,13 +253,18 @@ class Game(
             return Copilot.rumbo(t.title.lowercase())
         }
 
-        // 6. Cristal sin gastar
+        // 6. Como va el planeta y que le falta
+        if (level >= 6 && rnd.nextFloat() < 0.45f) {
+            return Copilot.estado(prefs.planetName, water, energy, life, crystal)
+        }
+
+        // 7. Cristal sin gastar
         if (crystal >= 40) return Copilot.cristal(crystal)
 
-        // 7. Combo en marcha
+        // 8. Combo en marcha
         if (combo >= 15) return Copilot.combo(combo)
 
-        // 8. Y si no hay nada que decir, se dice algo bonito
+        // 9. Y si no hay nada que decir, se dice algo bonito
         return Copilot.ambiente[rnd.nextInt(Copilot.ambiente.size)]
     }
 
@@ -909,6 +914,9 @@ class Game(
             maxRegionIndex = regionIndex
             announce("Has entrado en ${region.name}")
             voice.say(Lines.region(region.name), true)
+            copilotLine = Copilot.zona(region.name)
+            copilotTime = 8f
+            copilotTimer = 9f
             sfx.evolve()
         }
         if (landmarkBanner > 0f) landmarkBanner -= dt

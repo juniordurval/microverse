@@ -2,6 +2,7 @@ package com.juniordurval.microverse
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import java.util.Locale
 
 /**
@@ -38,16 +39,47 @@ class Narrator(context: Context, private val prefs: Prefs) {
                         alt == TextToSpeech.LANG_NOT_SUPPORTED
                     ) return@TextToSpeech
                 }
+                pickBestVoice(engine)
                 try {
-                    // Grave y pausada: NUCLEO lleva mucho tiempo despierta
-                    engine.setPitch(0.82f)
-                    engine.setSpeechRate(0.92f)
+                    // Natural, apenas por debajo del tono neutro
+                    engine.setPitch(0.98f)
+                    engine.setSpeechRate(0.96f)
                 } catch (t: Throwable) {
                 }
                 available = true
             }
         } catch (t: Throwable) {
             available = false
+        }
+    }
+
+    /**
+     * Busca la mejor voz española instalada en el telefono. La diferencia entre
+     * la voz por defecto y la de mayor calidad es enorme, y no cuesta nada.
+     */
+    private fun pickBestVoice(engine: TextToSpeech) {
+        try {
+            val all: Set<Voice> = engine.voices ?: return
+            val spanish = all.filter {
+                val lang = it.locale?.language ?: ""
+                lang.equals("es", true) && !it.isNetworkConnectionRequired
+            }
+            val pool = if (spanish.isNotEmpty()) spanish else all.filter {
+                (it.locale?.language ?: "").equals("es", true)
+            }
+            if (pool.isEmpty()) return
+
+            // Mejor calidad; a igualdad, la que no sea "low quality" ni de red
+            val best = pool.maxByOrNull { v ->
+                var score = v.quality
+                if (v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true) {
+                    score -= 1000
+                }
+                if (v.isNetworkConnectionRequired) score -= 50
+                score
+            } ?: return
+            engine.voice = best
+        } catch (t: Throwable) {
         }
     }
 
@@ -177,6 +209,37 @@ object Copilot {
 
     fun region(name: String) =
         "Estamos en $name. Lo que aparece aqui no aparece en otro sitio."
+
+    /** Que esperar de cada zona del universo. */
+    private val regiones = mapOf(
+        "Cinturon de asteroides" to "Roca y polvo. Aqui casi nada puede hacernos daño todavia.",
+        "Nebulosa azul" to "Hay corrientes que empujan, y mas agua que en ningun otro sitio.",
+        "Zona volcanica" to "Energia por todas partes. Y los meteoritos vienen con ella.",
+        "Jardin cosmico" to "Esto estuvo vivo. Parte sigue estandolo.",
+        "Vacio infinito" to "Aqui no hay nada. Por eso lo poco que hay vale tanto."
+    )
+
+    fun zona(name: String) = regiones[name] ?: "Zona desconocida. Vamos con cuidado."
+
+    /** Como va el planeta y que le falta. */
+    fun estado(nombre: String, agua: Int, energia: Int, vida: Int, cristal: Int): String {
+        val quien = if (nombre.isEmpty()) "Tu planeta" else nombre
+        val min = minOf(agua, energia, vida)
+        val falta = when (min) {
+            agua -> "agua: los oceanos estan secos"
+            energia -> "energia: no podremos impulsarnos"
+            else -> "vida: la superficie esta desierta"
+        }
+        val fuerte = when (maxOf(agua, energia, vida)) {
+            agua -> "agua de sobra"
+            energia -> "energia de sobra"
+            else -> "vida de sobra"
+        }
+        return "$quien tiene $fuerte, pero le falta $falta."
+    }
+
+    fun mejora(nombre: String) =
+        "${if (nombre.isEmpty()) "Nuestro mundo" else nombre} va bien. Sigue asi."
 
     /** Observaciones sin utilidad, solo para que el silencio no pese. */
     val ambiente = arrayOf(

@@ -39,6 +39,7 @@ class Hud {
     val helpRect = RectF()
     val vibrateRect = RectF()
     val voiceRect = RectF()
+    val musicRect = RectF()
     val dailyRect = RectF()
     val reviveRect = RectF()
     val declineRect = RectF()
@@ -142,6 +143,7 @@ class Hud {
         helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
         vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
         voiceRect.set(w - ss2 * 3f - u * 12f, top, w - ss2 * 2f - u * 12f, top + ss2)
+        musicRect.set(w - ss2 * 4f - u * 15f, top, w - ss2 * 3f - u * 15f, top + ss2)
 
         val tabW = (w - u * 12f) / 2f
         shopTabPower.set(u * 5f, top + u * 18f, u * 5f + tabW, top + u * 27f)
@@ -654,7 +656,7 @@ class Hud {
         // --- Cabecera ---
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        val titleRoom = (vibrateRect.left - helpRect.right) - u * 4f
+        val titleRoom = (musicRect.left - helpRect.right) - u * 4f
         text.textSize = fitText(text, "MICROVERSE", titleRoom.coerceAtLeast(u * 20f), u * 7f)
         canvas.drawText("MICROVERSE", w / 2f, top + u * 8f, text)
 
@@ -803,6 +805,7 @@ class Hud {
         drawSoundToggle(canvas, prefs)
         drawVibrateToggle(canvas, prefs)
         drawVoiceToggle(canvas, prefs)
+        drawMusicToggle(canvas, prefs)
     }
 
     private fun drawOrbitResource(canvas: Canvas, x: Float, y: Float, kind: Kind, value: Int) {
@@ -1442,6 +1445,27 @@ class Hud {
                 canvas.drawLine(cx + off, cy - rad * 0.2f, cx + off, cy + rad * 0.2f, stroke)
             }
         }
+    }
+
+    /** La musica tiene su propio interruptor: hay quien juega con la suya. */
+    private fun drawMusicToggle(canvas: Canvas, prefs: Prefs) {
+        val cx = musicRect.centerX()
+        val cy = musicRect.centerY()
+        val rad = musicRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = if (prefs.musicOn) Palette.CRYSTAL else Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.5f
+        canvas.drawCircle(cx, cy, rad, stroke)
+        // Nota musical
+        val c = if (prefs.musicOn) Palette.TEXT else Palette.TEXT_DIM
+        fill.color = c
+        canvas.drawCircle(cx - rad * 0.22f, cy + rad * 0.34f, rad * 0.24f, fill)
+        canvas.drawRect(cx - rad * 0.02f, cy - rad * 0.48f, cx + rad * 0.1f, cy + rad * 0.36f, fill)
+        canvas.drawRect(cx - rad * 0.02f, cy - rad * 0.48f, cx + rad * 0.42f, cy - rad * 0.28f, fill)
     }
 
     /** NUCLEO puede callarse si molesta. */
