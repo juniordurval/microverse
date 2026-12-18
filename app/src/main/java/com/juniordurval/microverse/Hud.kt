@@ -39,6 +39,7 @@ class Hud {
     val helpRect = RectF()
     val vibrateRect = RectF()
     val voiceRect = RectF()
+    val musicRect = RectF()
     val dailyRect = RectF()
     val reviveRect = RectF()
     val declineRect = RectF()
@@ -179,6 +180,7 @@ class Hud {
         helpRect.set(sideL + u * 1f, top, sideL + u * 1f + ss2, top + ss2)
         vibrateRect.set(rEdge - ss2 * 2f - u * 3f, top, rEdge - ss2 - u * 3f, top + ss2)
         voiceRect.set(rEdge - ss2 * 3f - u * 6f, top, rEdge - ss2 * 2f - u * 6f, top + ss2)
+        musicRect.set(rEdge - ss2 * 4f - u * 9f, top, rEdge - ss2 * 3f - u * 9f, top + ss2)
 
         val tabW = (w - u * 12f) / 2f
         shopTabPower.set(u * 5f, top + u * 18f, u * 5f + tabW, top + u * 27f)
@@ -829,7 +831,7 @@ class Hud {
         // --- Cabecera ---
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        val titleRoom = min(w / 2f - helpRect.right, voiceRect.left - u * 20f - w / 2f) * 2f - u * 4f
+        val titleRoom = min(w / 2f - helpRect.right, musicRect.left - u * 20f - w / 2f) * 2f - u * 4f
         text.textSize = fitText(text, "MICROVERSE", titleRoom.coerceAtLeast(u * 20f), u * 7f)
         canvas.drawText("MICROVERSE", w / 2f, top + u * 8f, text)
 
@@ -932,8 +934,8 @@ class Hud {
         text.color = Palette.CRYSTAL
         text.textSize = u * 4.6f
         // A la izquierda de los interruptores, nunca debajo de ellos
-        canvas.drawText("${prefs.crystalBank}", voiceRect.left - u * 7.5f, top + u * 7.4f, text)
-        Icons.draw(canvas, Kind.CRYSTAL, voiceRect.left - u * 4f, top + u * 5.8f, u * 2.4f, fill, Palette.CRYSTAL)
+        canvas.drawText("${prefs.crystalBank}", musicRect.left - u * 7.5f, top + u * 7.4f, text)
+        Icons.draw(canvas, Kind.CRYSTAL, musicRect.left - u * 4f, top + u * 5.8f, u * 2.4f, fill, Palette.CRYSTAL)
         fill.style = Paint.Style.FILL
 
         // --- Recompensa diaria ---
@@ -979,6 +981,27 @@ class Hud {
         drawSoundToggle(canvas, prefs)
         drawVibrateToggle(canvas, prefs)
         drawVoiceToggle(canvas, prefs)
+        drawMusicToggle(canvas, prefs)
+    }
+
+    /** La musica tiene su propio interruptor: hay quien juega con la suya. */
+    private fun drawMusicToggle(canvas: Canvas, prefs: Prefs) {
+        val cx = musicRect.centerX()
+        val cy = musicRect.centerY()
+        val rad = musicRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = if (prefs.musicOn) Palette.CRYSTAL else Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.5f
+        canvas.drawCircle(cx, cy, rad, stroke)
+        // Nota musical
+        fill.color = if (prefs.musicOn) Palette.TEXT else Palette.TEXT_DIM
+        canvas.drawCircle(cx - rad * 0.22f, cy + rad * 0.34f, rad * 0.24f, fill)
+        canvas.drawRect(cx - rad * 0.02f, cy - rad * 0.48f, cx + rad * 0.1f, cy + rad * 0.36f, fill)
+        canvas.drawRect(cx - rad * 0.02f, cy - rad * 0.48f, cx + rad * 0.42f, cy - rad * 0.28f, fill)
     }
 
     private fun drawOrbitResource(canvas: Canvas, x: Float, y: Float, kind: Kind, value: Int) {

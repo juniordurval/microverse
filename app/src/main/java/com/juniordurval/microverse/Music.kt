@@ -25,7 +25,7 @@ class Music(private val prefs: Prefs) {
     /** 0..4 son las regiones, [SpaceJazz.MENU] el menu. */
     fun setMood(index: Int) {
         engine.setMood(index)
-        if (prefs.soundOn) play() else stop()
+        if (prefs.musicOn) play() else stop()
     }
 
     /** La musica se aparta cuando habla la tripulacion. */

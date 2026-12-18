@@ -228,9 +228,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     val x = event.x
                     val y = event.y
                     when {
-                        hud.soundRect.contains(x, y) -> {
-                            prefs.soundOn = !prefs.soundOn
-                            if (!prefs.soundOn) music.stop()
+                        hud.soundRect.contains(x, y) -> prefs.soundOn = !prefs.soundOn
+                        hud.musicRect.contains(x, y) -> {
+                            prefs.musicOn = !prefs.musicOn
+                            if (!prefs.musicOn) music.stop()
                         }
                         prefs.dailyAvailable && hud.dailyRect.contains(x, y) -> {
                             val got = prefs.claimDaily()
