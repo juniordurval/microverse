@@ -195,7 +195,8 @@ class Renderer {
             }
         }
 
-        val bmp = Bitmap.createBitmap(pixels, bw, bh, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        bmp.setPixels(pixels, 0, bw, 0, 0, bw, bh)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -239,8 +240,16 @@ class Renderer {
         val h = canvas.height
         val region = g.region
         if (bg == null || bgRegion != region.name || bgW != w || bgH != h) {
-            buildBackground(w, h, region)
+            try {
+                buildBackground(w, h, region)
+            } catch (t: Throwable) {
+                bg = null
+                bgRegion = region.name
+                bgW = w
+                bgH = h
+            }
         }
+        if (bg == null) canvas.drawColor(region.skyBottom)
         if (starX.isEmpty()) buildStars(w, h)
 
         bg?.let {

@@ -26,6 +26,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var deadAt = 0L
 
     private var controlPointer = -1
+    private var drawError = ""
+    private val errorPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     /** Lo inyecta MainActivity: los anuncios necesitan la Activity. */
     var ads: Ads? = null
     var onPhase: ((Phase) -> Unit)? = null
@@ -192,7 +194,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 }
             }
         } catch (t: Throwable) {
-            // Nunca dejamos que un fallo de dibujo cierre la aplicacion.
+            // Un fallo de dibujo no cierra la aplicacion, pero tampoco debe
+            // dejar la pantalla en negro sin decir nada.
+            drawError = t.javaClass.simpleName + ": " + (t.message ?: "")
+            android.util.Log.e("MICROVERSE", "fallo al dibujar", t)
+            try {
+                canvas?.let { c ->
+                    c.drawColor(android.graphics.Color.rgb(12, 10, 24))
+                    errorPaint.textSize = c.width / 46f
+                    errorPaint.color = android.graphics.Color.rgb(242, 120, 110)
+                    c.drawText("Fallo de dibujo:", 24f, c.height * 0.44f, errorPaint)
+                    errorPaint.color = android.graphics.Color.rgb(220, 220, 235)
+                    c.drawText(drawError, 24f, c.height * 0.52f, errorPaint)
+                }
+            } catch (ignored: Throwable) {
+            }
         } finally {
             if (canvas != null) {
                 try { h.unlockCanvasAndPost(canvas) } catch (t: Throwable) { }
