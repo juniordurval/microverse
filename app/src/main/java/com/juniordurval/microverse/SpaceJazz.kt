@@ -128,9 +128,11 @@ class SpaceJazz(private val sr: Int, seed: Int = 17) {
     private var noiseState = 0x2545F491
 
     private fun sine(phase: Float): Float {
-        val x = (phase - phase.toInt().toFloat()).let { if (it < 0f) it + 1f else it } * TABLE
-        val i = x.toInt()
-        val f = x - i
+        val x = phase * TABLE
+        val fl = kotlin.math.floor(x)
+        // La mascara mantiene el indice dentro de la tabla pase lo que pase
+        val i = fl.toInt() and (TABLE - 1)
+        val f = x - fl
         return SINE[i] + (SINE[i + 1] - SINE[i]) * f
     }
 

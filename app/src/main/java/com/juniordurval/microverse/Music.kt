@@ -20,7 +20,7 @@ class Music(private val prefs: Prefs) {
     private var track: AudioTrack? = null
     private var thread: Thread? = null
     @Volatile private var running = false
-    private var available = true
+    @Volatile private var available = true
 
     /** 0..4 son las regiones, [SpaceJazz.MENU] el menu. */
     fun setMood(index: Int) {
@@ -67,13 +67,14 @@ class Music(private val prefs: Prefs) {
         thread = Thread({
             try { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) } catch (e: Throwable) { }
             val buf = ShortArray(BLOCK * 2)
-            while (running) {
-                engine.render(buf, BLOCK)
-                try {
+            // Un fallo de audio nunca debe cerrar el juego
+            try {
+                while (running) {
+                    engine.render(buf, BLOCK)
                     if (t.write(buf, 0, buf.size) < 0) break
-                } catch (e: Throwable) {
-                    break
                 }
+            } catch (e: Throwable) {
+                available = false
             }
         }, "microverse-music").also { it.start() }
     }
