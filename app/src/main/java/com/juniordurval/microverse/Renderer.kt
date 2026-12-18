@@ -41,6 +41,7 @@ class Renderer {
     private var starY = FloatArray(0)
     private var starS = FloatArray(0)
     private var starA = FloatArray(0)
+    private var starC = IntArray(0)
 
     private val polyR = Array(6) { i ->
         val r = Random(1000 + i)
@@ -51,43 +52,182 @@ class Renderer {
 
     fun buildStars(w: Int, h: Int) {
         val rnd = Random(4242)
-        val n = 220
+        val n = 300
         starX = FloatArray(n); starY = FloatArray(n)
-        starS = FloatArray(n); starA = FloatArray(n)
+        starS = FloatArray(n); starA = FloatArray(n); starC = IntArray(n)
+        // Las estrellas no son blancas: hay azules, calidas y amarillentas
+        val tints = intArrayOf(
+            Color.rgb(255, 255, 255),
+            Color.rgb(198, 220, 255),
+            Color.rgb(255, 236, 206),
+            Color.rgb(255, 206, 178),
+            Color.rgb(226, 236, 255)
+        )
         for (i in 0 until n) {
             starX[i] = rnd.nextFloat() * w
             starY[i] = rnd.nextFloat() * h
-            starS[i] = 0.7f + rnd.nextFloat() * 1.9f
-            starA[i] = 0.25f + rnd.nextFloat() * 0.75f
+            // Unas pocas destacan de verdad
+            starS[i] = if (rnd.nextFloat() < 0.06f) 2.6f + rnd.nextFloat() * 2.2f
+                       else 0.6f + rnd.nextFloat() * 1.5f
+            starA[i] = 0.3f + rnd.nextFloat() * 0.7f
+            starC[i] = tints[rnd.nextInt(tints.size)]
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Nebulosas: ruido fractal en vez de manchas difusas
+    // ------------------------------------------------------------------
+
+    private fun hash2(x: Int, y: Int, seed: Int): Float {
+        var h = x * 374761393 + y * 668265263 + seed * 1013904223
+        h = (h xor (h shr 13)) * 1274126177
+        h = h xor (h shr 16)
+        return (h and 0x7FFFFFF) / 134217727f
+    }
+
+    private fun valueNoise(x: Float, y: Float, seed: Int): Float {
+        val xi = floor(x).toInt()
+        val yi = floor(y).toInt()
+        val xf = x - xi
+        val yf = y - yi
+        val u = xf * xf * (3f - 2f * xf)
+        val v = yf * yf * (3f - 2f * yf)
+        val a = hash2(xi, yi, seed)
+        val b = hash2(xi + 1, yi, seed)
+        val c = hash2(xi, yi + 1, seed)
+        val d = hash2(xi + 1, yi + 1, seed)
+        return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v
+    }
+
+    private fun fbm(x: Float, y: Float, seed: Int): Float {
+        var total = 0f
+        var amp = 0.5f
+        var freq = 1f
+        var norm = 0f
+        for (o in 0 until 5) {
+            total += valueNoise(x * freq, y * freq, seed + o * 77) * amp
+            norm += amp
+            amp *= 0.5f
+            freq *= 2.08f
+        }
+        return total / norm
+    }
+
+    private fun ramp(t: Float, c1: Int, c2: Int, c3: Int): Int {
+        return if (t < 0.5f) {
+            val k = t * 2f
+            Color.rgb(
+                (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * k).toInt().coerceIn(0, 255),
+                (Color.green(c1) + (Color.green(c2) - Color.green(c1)) * k).toInt().coerceIn(0, 255),
+                (Color.blue(c1) + (Color.blue(c2) - Color.blue(c1)) * k).toInt().coerceIn(0, 255)
+            )
+        } else {
+            val k = (t - 0.5f) * 2f
+            Color.rgb(
+                (Color.red(c2) + (Color.red(c3) - Color.red(c2)) * k).toInt().coerceIn(0, 255),
+                (Color.green(c2) + (Color.green(c3) - Color.green(c2)) * k).toInt().coerceIn(0, 255),
+                (Color.blue(c2) + (Color.blue(c3) - Color.blue(c2)) * k).toInt().coerceIn(0, 255)
+            )
+        }
+    }
+
+    /** Una galaxia lejana: nucleo encendido y dos brazos en espiral. */
+    private fun drawGalaxy(c: Canvas, p: Paint, x: Float, y: Float, r: Float, tilt: Float, tint: Int) {
+        c.save()
+        c.rotate(tilt, x, y)
+        p.shader = null
+        p.style = Paint.Style.FILL
+
+        // Halo del disco
+        p.color = Color.argb(34, Color.red(tint), Color.green(tint), Color.blue(tint))
+        c.drawOval(x - r, y - r * 0.34f, x + r, y + r * 0.34f, p)
+
+        // Brazos
+        for (arm in 0 until 2) {
+            var ang = arm * 3.1416f
+            var rad = r * 0.12f
+            var i = 0
+            while (rad < r) {
+                val px = x + cos(ang) * rad
+                val py = y + sin(ang) * rad * 0.34f
+                val fade = 1f - rad / r
+                p.color = Color.argb(
+                    (120 * fade).toInt().coerceIn(0, 255),
+                    Color.red(tint), Color.green(tint), Color.blue(tint)
+                )
+                c.drawCircle(px, py, max(0.6f, r * 0.028f * (0.5f + fade)), p)
+                ang += 0.16f
+                rad += r * 0.012f
+                i++
+                if (i > 400) break
+            }
+        }
+
+        // Nucleo
+        p.color = Color.argb(210, 255, 248, 232)
+        c.drawCircle(x, y, r * 0.11f, p)
+        p.color = Color.argb(90, 255, 236, 200)
+        c.drawCircle(x, y, r * 0.24f, p)
+        c.restore()
     }
 
     private fun buildBackground(w: Int, h: Int, region: Region) {
         bg?.recycle()
-        val bw = max(1, w / 2)
-        val bh = max(1, h / 2)
-        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.RGB_565)
+        // Cuarto de resolucion: la nebulosa es suave, no se nota y va rapido
+        val bw = max(1, w / 4)
+        val bh = max(1, h / 4)
+        val seed = region.name.hashCode()
+        val pixels = IntArray(bw * bh)
+
+        val sc = 3.4f / bw
+        var i = 0
+        for (yy in 0 until bh) {
+            for (xx in 0 until bw) {
+                val fx = xx * sc
+                val fy = yy * sc
+                // Dominio deformado: da filamentos en vez de manchas
+                val wx = fx + fbm(fx + 5.2f, fy + 1.3f, seed + 11) * 1.4f
+                val wy = fy + fbm(fx + 9.7f, fy + 7.1f, seed + 23) * 1.4f
+                var n = fbm(wx, wy, seed)
+                n = ((n - 0.32f) / 0.5f).coerceIn(0f, 1f)
+                n *= n
+                pixels[i++] = ramp(n, region.neb1, region.neb2, region.neb3)
+            }
+        }
+
+        val bmp = Bitmap.createBitmap(pixels, bw, bh, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = LinearGradient(
-            0f, 0f, 0f, bh.toFloat(),
-            region.skyTop, region.skyBottom, Shader.TileMode.CLAMP
-        )
-        c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), p)
-        p.shader = null
 
-        val rnd = Random(region.name.hashCode().toLong())
-        repeat(7) {
+        // Vetas de polvo oscuro cruzando la nebulosa
+        val rnd = Random(seed.toLong())
+        p.style = Paint.Style.FILL
+        repeat(3) {
             val cx = rnd.nextFloat() * bw
             val cy = rnd.nextFloat() * bh
-            val r = (0.22f + rnd.nextFloat() * 0.42f) * bw
+            val rr = bw * (0.3f + rnd.nextFloat() * 0.5f)
             p.shader = RadialGradient(
-                cx, cy, r,
-                region.nebula, Color.TRANSPARENT, Shader.TileMode.CLAMP
+                cx, cy, rr,
+                intArrayOf(Color.argb(150, 0, 0, 6), Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
             )
-            c.drawCircle(cx, cy, r, p)
+            c.drawCircle(cx, cy, rr, p)
         }
         p.shader = null
+
+        // Dos o tres galaxias lejanas
+        repeat(2 + rnd.nextInt(2)) {
+            drawGalaxy(
+                c, p,
+                rnd.nextFloat() * bw,
+                rnd.nextFloat() * bh,
+                bw * (0.09f + rnd.nextFloat() * 0.1f),
+                rnd.nextFloat() * 180f,
+                if (rnd.nextBoolean()) region.neb3 else Color.rgb(226, 226, 255)
+            )
+        }
+
         bg = bmp
         bgRegion = region.name
         bgW = w
@@ -118,9 +258,23 @@ class Renderer {
         for (i in 0 until count) {
             val sx = wrap(starX[i] + offX, w.toFloat())
             val sy = wrap(starY[i] + offY, h.toFloat())
-            val tw = 0.75f + 0.25f * sin(time * 1.6f + i)
-            paint.color = Color.argb((starA[i] * 210 * tw).toInt().coerceIn(0, 255), 255, 255, 255)
+            val tw = 0.72f + 0.28f * sin(time * 1.6f + i)
+            val c = starC[i]
+            val a = (starA[i] * 225 * tw).toInt().coerceIn(0, 255)
+            paint.color = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
             canvas.drawCircle(sx, sy, starS[i], paint)
+            // Las grandes tienen halo y destello en cruz
+            if (starS[i] > 2.5f) {
+                paint.color = Color.argb((a * 0.3f).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+                canvas.drawCircle(sx, sy, starS[i] * 2.6f, paint)
+                strokePaint.shader = null
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = 1f
+                strokePaint.color = Color.argb((a * 0.45f).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+                val sp = starS[i] * 3.4f * tw
+                canvas.drawLine(sx - sp, sy, sx + sp, sy, strokePaint)
+                canvas.drawLine(sx, sy - sp, sx, sy + sp, strokePaint)
+            }
         }
     }
 

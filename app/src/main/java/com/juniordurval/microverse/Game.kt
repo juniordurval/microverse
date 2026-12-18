@@ -1003,8 +1003,10 @@ class Game(
 
     private fun updateCamera(dt: Float) {
         // El alejamiento supera al crecimiento: cuanto mayor eres, mas universo ves.
-        var apparent = 22f + 26f * (1f - exp(-level / 20f))
-        if (mutator == Mutator.OSCURIDAD) apparent *= 1.75f
+        // Crecer tiene que notarse: el planeta ocupa cada vez menos pantalla
+        // y, a cambio, ves mucho mas universo alrededor.
+        var apparent = 19f + 15f * (1f - exp(-level / 26f))
+        if (mutator == Mutator.OSCURIDAD) apparent *= 1.9f
         val targetScale = (apparent / planetRadius).coerceIn(0.06f, 3f)
         val ks = 1f - exp(-3.5f * dt)
         scale += (targetScale - scale) * ks

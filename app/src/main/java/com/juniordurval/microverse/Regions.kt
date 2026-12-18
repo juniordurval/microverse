@@ -18,6 +18,10 @@ class Region(
     val skyTop: Int,
     val skyBottom: Int,
     val nebula: Int,
+    /** Paleta de la nebulosa: fondo profundo, cuerpo y filamentos encendidos. */
+    val neb1: Int,
+    val neb2: Int,
+    val neb3: Int,
     val starDensity: Float,
     /** Pesos: dust, water, energy, life, crystal, asteroid, meteor, comet, star, blackhole */
     val weights: IntArray,
@@ -30,6 +34,9 @@ object Regions {
     val ALL = listOf(
         Region(
             name = "Cinturon de asteroides",
+            neb1 = Color.rgb(16, 14, 40),
+            neb2 = Color.rgb(86, 56, 150),
+            neb3 = Color.rgb(226, 158, 110),
             innerRadius = 0f,
             gateMass = 0f,
             landmark = "Nucleo de la primera roca",
@@ -44,6 +51,9 @@ object Regions {
         ),
         Region(
             name = "Nebulosa azul",
+            neb1 = Color.rgb(8, 24, 64),
+            neb2 = Color.rgb(34, 118, 214),
+            neb3 = Color.rgb(150, 232, 255),
             innerRadius = 6000f,
             gateMass = 6f,
             landmark = "Estacion abandonada Kalix",
@@ -58,6 +68,9 @@ object Regions {
         ),
         Region(
             name = "Zona volcanica",
+            neb1 = Color.rgb(40, 10, 16),
+            neb2 = Color.rgb(188, 54, 36),
+            neb3 = Color.rgb(255, 196, 86),
             innerRadius = 15000f,
             gateMass = 22f,
             landmark = "La estrella moribunda",
@@ -72,6 +85,9 @@ object Regions {
         ),
         Region(
             name = "Jardin cosmico",
+            neb1 = Color.rgb(8, 34, 32),
+            neb2 = Color.rgb(30, 150, 118),
+            neb3 = Color.rgb(176, 246, 150),
             innerRadius = 26000f,
             gateMass = 90f,
             landmark = "El arbol de mundos",
@@ -86,6 +102,9 @@ object Regions {
         ),
         Region(
             name = "Vacio infinito",
+            neb1 = Color.rgb(12, 6, 26),
+            neb2 = Color.rgb(118, 34, 168),
+            neb3 = Color.rgb(226, 150, 255),
             innerRadius = 40000f,
             gateMass = 380f,
             landmark = "Corazon del Devorador",
