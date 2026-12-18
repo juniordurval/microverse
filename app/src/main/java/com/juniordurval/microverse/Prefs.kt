@@ -83,6 +83,10 @@ class Prefs(context: Context) {
         return reward
     }
 
+    var voiceOn: Boolean
+        get() = sp.getBoolean("voice_on", true)
+        set(v) = sp.edit().putBoolean("voice_on", v).apply()
+
     var vibrationOn: Boolean
         get() = sp.getBoolean("vibration_on", true)
         set(v) = sp.edit().putBoolean("vibration_on", v).apply()

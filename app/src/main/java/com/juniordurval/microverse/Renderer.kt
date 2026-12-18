@@ -429,6 +429,14 @@ class Renderer {
             )
         }
         canvas.restore()
+
+        // Su nombre, para que deje de ser "un rival"
+        val label = Rivals.name(e.nameIdx)
+        textPaint.textSize = max(9f, r * 0.42f)
+        textPaint.color = Color.argb(70, 0, 0, 0)
+        canvas.drawText(label, x + 1.2f, y - r * 1.62f + 1.2f, textPaint)
+        textPaint.color = Color.argb(225, 255, 150, 140)
+        canvas.drawText(label, x, y - r * 1.62f, textPaint)
     }
 
     private fun lighten(c: Int): Int = Color.rgb(

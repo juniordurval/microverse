@@ -29,7 +29,12 @@ class Particle {
  * Nucleo de simulacion de MICROVERSE. No dibuja nada: solo mantiene el estado
  * del planeta, los objetos del universo y las reglas de absorcion y peligro.
  */
-class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: Haptics) {
+class Game(
+    private val prefs: Prefs,
+    private val sfx: Sfx,
+    private val haptics: Haptics,
+    private val voice: Narrator
+) {
 
     companion object {
         const val MASS_START = 2f
@@ -244,8 +249,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         e.ownMass = mass * (0.5f + rnd.nextFloat() * 0.5f)
         e.radius = (16f * e.ownMass.pow(1f / 3f)).coerceAtLeast(8f)
         e.hue = rnd.nextInt(4)
+        e.nameIdx = rnd.nextInt(Rivals.names.size)
         entities.add(e)
-        announce("Un planeta rival te ha visto")
+        val who = Rivals.name(e.nameIdx)
+        announce("$who: ${Rivals.taunt(e.nameIdx)}")
+        voice.say("Rival detectado. $who.")
     }
 
     /** El rival caza recursos, crece y te disputa el espacio. */
@@ -320,6 +328,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         crystal += m.reward
         missionText = m.title
         missionBanner = 3f
+        voice.say(Lines.mision)
         haptics.big()
         sfx.levelUp()
         pushFloat(px, py - planetRadius * 1.8f, "+${m.reward}", Palette.LIFE, true)
@@ -391,6 +400,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 energy += 30
                 missionProgress(Goal.ENCONTRAR_HITO)
                 landmarkName = l.region.landmark
+                voice.say(Lines.hito(l.region.landmark), true)
                 landmarkBanner = 3.4f
                 hitStop = kotlin.math.max(hitStop, 0.2f)
                 haptics.big()
@@ -543,6 +553,11 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         missions = Mission.roll(rnd, prefs.bestLevel)
         mutator = Mutator.roll(rnd)
         mutatorBanner = if (mutator == Mutator.NINGUNO) 0f else 4f
+        voice.say(
+            if (mutator == Mutator.NINGUNO) Lines.inicio[rnd.nextInt(Lines.inicio.size)]
+            else "${mutator.title}. ${mutator.desc}",
+            true
+        )
         if (mutator == Mutator.COLOSO) {
             mass = startMass * 4f
             peakMass = mass
@@ -776,6 +791,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         // alcanzada y jamas puede matarte. Sirve para empujarte, no para castigarte.
         hungerTimer += dt
         val grace = if (planetType == PlanetType.OCEANICO) HUNGER_GRACE * 2f else HUNGER_GRACE
+        if (hungerTimer > grace * 2.5f && rnd.nextFloat() < dt * 0.25f) {
+            voice.say(Lines.hambre[rnd.nextInt(Lines.hambre.size)])
+        }
         if (hungerTimer > grace) {
             val ramp = (1f + runTime / 240f).coerceAtMost(2f)
             val rate = (0.0035f + regionIndex * 0.0010f) * ramp * mDecay
@@ -803,6 +821,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         if (regionIndex > maxRegionIndex) {
             maxRegionIndex = regionIndex
             announce("Has entrado en ${region.name}")
+            voice.say(Lines.region(region.name), true)
             sfx.evolve()
         }
         if (landmarkBanner > 0f) landmarkBanner -= dt
@@ -880,6 +899,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         shake = kotlin.math.max(shake, 0.35f)
         if (gateWarning <= 0f) {
             gateWarning = 3f
+            voice.say(Lines.frontera)
             announce("Frontera sellada: necesitas mas masa")
             sfx.impact()
         }
@@ -1158,7 +1178,9 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
                 score += 600
                 emit(e.x, e.y, Palette.DANGER, 34, 300f)
                 missionProgress(Goal.DEVORAR_RIVAL)
-                announce("Has devorado a un rival")
+                val who = Rivals.name(e.nameIdx)
+                announce("Has devorado a $who")
+                voice.say("$who ha dejado de ser un problema.")
             }
             Kind.ASTEROID -> {
                 missionProgress(Goal.ABSORBER_ASTEROIDES)
@@ -1201,6 +1223,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
             stageBanner = 2.6f
             hitStop = kotlin.math.max(hitStop, 0.16f)
             haptics.big()
+            Lines.evolucion[st]?.let { voice.say(it, true) }
             sfx.evolve()
             emit(px, py, Palette.CRYSTAL, 40, 320f)
         }
@@ -1231,6 +1254,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         mass *= (1f - scaled)
         score = max(0L, score - 25L)
         emit(px, py, Palette.DANGER, 24, 260f)
+        if (rnd.nextFloat() < 0.4f) voice.say(Lines.golpe[rnd.nextInt(Lines.golpe.size)])
         pushFloat(px, py - planetRadius * 1.3f, "-${(scaled * 100).toInt()}%", Palette.DANGER, true)
         sfx.impact()
         if (e.kind == Kind.METEOR) e.alive = false
@@ -1257,6 +1281,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         deathAnim = 2.1f
         hitStop = 0.3f
         haptics.death()
+        voice.say(Lines.muerte[rnd.nextInt(Lines.muerte.size)], true)
         emit(px, py, Palette.DANGER, 90, 440f)
         emit(px, py, Palette.ROCK, 70, 300f)
         sfx.death()
@@ -1299,6 +1324,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         comboTimer = 0f
         shake = 1f
         announce("Segunda oportunidad")
+        voice.say(Lines.renacer, true)
         haptics.big()
         sfx.evolve()
         emit(px, py, Palette.CRYSTAL, 70, 400f)
@@ -1475,6 +1501,7 @@ class Game(private val prefs: Prefs, private val sfx: Sfx, private val haptics: 
         supernovaRadius = visibleWorldRadius() * 1.15f
         supernovaTimer = 8f
         announce("SUPERNOVA INMINENTE")
+        voice.say(Lines.supernova, true)
         haptics.big()
         sfx.evolve()
     }

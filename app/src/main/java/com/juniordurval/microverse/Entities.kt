@@ -25,6 +25,7 @@ class Entity(
     /** Masa propia de los cuerpos que crecen: agujeros negros y planetas rivales. */
     @JvmField var ownMass: Float = 0f
     @JvmField var hue: Int = 0
+    @JvmField var nameIdx: Int = 0
 
     /** Los objetos peligrosos nunca se absorben: se esquivan. */
     val hazard: Boolean

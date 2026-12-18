@@ -15,7 +15,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val sfx = Sfx(prefs)
     private val haptics = Haptics(context, prefs)
     private val ambient = Ambient(prefs)
-    private val game = Game(prefs, sfx, haptics)
+    private val voice = Narrator(context, prefs)
+    private val game = Game(prefs, sfx, haptics, voice)
     private val renderer = Renderer()
     private val hud = Hud()
 
@@ -72,6 +73,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     fun pause() {
         ambient.stop()
+        voice.stop()
         if (game.phase == Phase.PLAYING) {
             game.pause()
             game.saveRun()
@@ -85,6 +87,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     fun destroy() {
         pause()
+        voice.release()
         ambient.release()
         sfx.release()
         renderer.release()
@@ -219,6 +222,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                         hud.vibrateRect.contains(x, y) -> {
                             prefs.vibrationOn = !prefs.vibrationOn
                             if (prefs.vibrationOn) haptics.pop()
+                        }
+                        hud.voiceRect.contains(x, y) -> {
+                            prefs.voiceOn = !prefs.voiceOn
+                            if (prefs.voiceOn) voice.say("Nucleo en linea.", true) else voice.stop()
                         }
                         hud.nameRect.contains(x, y) -> onRequestName?.invoke()
                         hud.helpRect.contains(x, y) -> game.startTutorial()

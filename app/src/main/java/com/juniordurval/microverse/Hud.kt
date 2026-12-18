@@ -38,6 +38,7 @@ class Hud {
     val skinsBackRect = RectF()
     val helpRect = RectF()
     val vibrateRect = RectF()
+    val voiceRect = RectF()
     val dailyRect = RectF()
     val reviveRect = RectF()
     val declineRect = RectF()
@@ -140,6 +141,7 @@ class Hud {
         val ss2 = u * 11f
         helpRect.set(u * 6f, top, u * 6f + ss2, top + ss2)
         vibrateRect.set(w - ss2 * 2f - u * 9f, top, w - ss2 - u * 9f, top + ss2)
+        voiceRect.set(w - ss2 * 3f - u * 12f, top, w - ss2 * 2f - u * 12f, top + ss2)
 
         val tabW = (w - u * 12f) / 2f
         shopTabPower.set(u * 5f, top + u * 18f, u * 5f + tabW, top + u * 27f)
@@ -298,7 +300,7 @@ class Hud {
                 midY, Color.argb(a, 230, 215, 255), Color.argb(a, 200, 190, 230))
         } else if (g.landmarkBanner > 0f) {
             val a = (min(1f, g.landmarkBanner / 0.8f) * 255).toInt().coerceIn(0, 255)
-            drawBanner(canvas, "HITO ENCONTRADO", g.landmarkName,
+            drawBanner(canvas, g.landmarkName.uppercase(), Guardians.lineFor(g.landmarkName),
                 midY, Color.argb(a, 255, 236, 170), Color.argb(a, 230, 215, 180))
         } else if (g.missionBanner > 0f) {
             val a = (min(1f, g.missionBanner / 0.7f) * 255).toInt().coerceIn(0, 255)
@@ -787,6 +789,7 @@ class Hud {
         drawHelpButton(canvas)
         drawSoundToggle(canvas, prefs)
         drawVibrateToggle(canvas, prefs)
+        drawVoiceToggle(canvas, prefs)
     }
 
     private fun drawOrbitResource(canvas: Canvas, x: Float, y: Float, kind: Kind, value: Int) {
@@ -1425,6 +1428,29 @@ class Hud {
                 canvas.drawLine(cx - off, cy - rad * 0.2f, cx - off, cy + rad * 0.2f, stroke)
                 canvas.drawLine(cx + off, cy - rad * 0.2f, cx + off, cy + rad * 0.2f, stroke)
             }
+        }
+    }
+
+    /** NUCLEO puede callarse si molesta. */
+    private fun drawVoiceToggle(canvas: Canvas, prefs: Prefs) {
+        val cx = voiceRect.centerX()
+        val cy = voiceRect.centerY()
+        val rad = voiceRect.width() / 2f
+        fill.shader = null
+        fill.color = Palette.PANEL
+        canvas.drawCircle(cx, cy, rad, fill)
+        stroke.shader = null
+        stroke.style = Paint.Style.STROKE
+        stroke.color = if (prefs.voiceOn) Palette.LIFE else Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.5f
+        canvas.drawCircle(cx, cy, rad, stroke)
+        // Ondas de voz
+        stroke.color = if (prefs.voiceOn) Palette.LIFE else Palette.TEXT_DIM
+        stroke.strokeWidth = u * 0.45f
+        for (i in 0 until 3) {
+            val hgt = rad * (0.22f + i * 0.17f)
+            val xx = cx - rad * 0.42f + i * rad * 0.42f
+            canvas.drawLine(xx, cy - hgt, xx, cy + hgt, stroke)
         }
     }
 
