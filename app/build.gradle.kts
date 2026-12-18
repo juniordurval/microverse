@@ -50,6 +50,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     kotlinOptions {
         jvmTarget = "17"
         // El SDK de anuncios viene compilado con un Kotlin mas nuevo que el
@@ -61,4 +67,8 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.android.gms:play-services-ads:25.5.0")
+
+    // Capturas de pantalla automaticas de cada pantalla, sin emulador
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

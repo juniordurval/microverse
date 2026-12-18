@@ -40,6 +40,20 @@ Cinturon de asteroides, Nebulosa azul, Zona volcanica, Jardin cosmico y Vacio
 infinito. Cada una cambia el fondo, los objetos que aparecen, las amenazas y las
 corrientes espaciales que empujan al planeta.
 
+## Tripulacion y musica
+
+- **LIRA**, la oficial de navegacion, te llama *capitan*, avisa de turbulencias,
+  lluvias de meteoritos, supernovas y orbitas, y explica con datos reales de
+  astronomia la parte del universo en la que estas. Toca su retrato (abajo a la
+  izquierda) para hablarle. Todo lo que dice aparece tambien como subtitulo.
+- La voz usa el motor de voz del telefono y elige la voz en espanol de mas
+  calidad instalada. Con "Servicios de voz de Google" y la voz de alta calidad
+  descargada suena mucho mas natural.
+- **Musica**: jazz espacial tranquilo (piano electrico, contrabajo, escobillas,
+  vibrafono y sintetizador) que el juego compone en tiempo real en
+  `SpaceJazz.kt`. Cada region tiene su propio tema. Al ser generada por el
+  propio codigo no hay grabaciones de terceros ni derechos de autor ajenos.
+
 ## Compilar
 
 El proyecto se compila solo en GitHub Actions: cada push a `main` genera un APK
@@ -65,9 +79,15 @@ El AAB se firma solo si existen estos secretos en el repositorio
 
 Sin ellos el AAB se genera sin firmar, util para revisar el build.
 
+### Capturas automaticas
+
+`./gradlew testDebugUnitTest --tests '*ScreenshotTest*'` dibuja cada pantalla en
+horizontal y deja las imagenes en `app/build/screenshots`. El workflow
+**Capturas de pantalla** hace lo mismo en cada pull request.
+
 ## Ficha tecnica
 
 - Lenguaje: Kotlin, renderizado con Canvas sobre `SurfaceView`
 - `minSdk` 24 · `targetSdk` 36 (Android 16, requisito vigente de Google Play)
 - Sin dependencias de motor: el audio se sintetiza en tiempo de ejecucion
-- Orientacion vertical · funciona sin conexion
+- Orientacion horizontal (gira con el sensor) · funciona sin conexion
