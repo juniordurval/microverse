@@ -246,6 +246,19 @@ class Hud {
             canvas.drawText("sal del circulo", w / 2f, h * 0.205f, textThin)
         }
 
+        // Lo que dice NUCLEO, tambien escrito: no todos juegan con sonido
+        if (g.copilotTime > 0f && g.copilotLine.isNotEmpty()) {
+            val a = (min(1f, g.copilotTime / 1.2f) * 255).toInt().coerceIn(0, 255)
+            val sy = h - bottomPad - (if (landscape) u * 3.5f else u * 9f)
+            textThin.textAlign = Paint.Align.LEFT
+            textThin.color = Color.argb((a * 0.62f).toInt(), 140, 210, 255)
+            textThin.textSize = u * 2.6f
+            canvas.drawText("NUCLEO", u * 5f, sy - u * 4f, textThin)
+            textThin.color = Color.argb(a, 214, 228, 245)
+            textThin.textSize = fitText(textThin, g.copilotLine, w - u * 12f, u * 3.3f)
+            canvas.drawText(g.copilotLine, u * 5f, sy, textThin)
+        }
+
         drawPauseButton(canvas)
         drawCompass(canvas, g)
         if (g.maxLevel >= Stage.PROTOPLANETA.minLevel) drawMinimap(canvas, g)

@@ -180,6 +180,89 @@ class Game(
         }
     val comboFraction: Float get() = (comboTimer / 4.5f).coerceIn(0f, 1f)
 
+    // --- Copiloto: lee la partida y dice que hacer ---
+    var copilotLine = ""; private set
+    var copilotTime = 0f; private set
+    private var copilotTimer = 14f
+    private var lastSuggestion = ""
+
+    private fun updateCopilot(dt: Float) {
+        if (copilotTime > 0f) copilotTime -= dt
+        copilotTimer -= dt
+        if (copilotTimer > 0f) return
+        copilotTimer = 20f + rnd.nextFloat() * 10f
+        val line = pickSuggestion()
+        if (line.isEmpty() || line == lastSuggestion) return
+        lastSuggestion = line
+        copilotLine = line
+        copilotTime = 7f
+        voice.say(line)
+    }
+
+    /** Lo unico util que se puede decir en este momento concreto. */
+    private fun pickSuggestion(): String {
+        // 1. Un hito cerca siempre manda
+        val lm = pendingLandmark()
+        if (lm != null) {
+            val d = (hypot(lm.x - px, lm.y - py) / 100f).toInt()
+            if (d < 120) return Copilot.hito(lm.region.landmark, d)
+        }
+
+        // 2. La frontera: o te falta masa, o ya puedes pasar
+        val nx = nextRegion
+        if (nx != null && toFrontier in 0f..9000f) {
+            return if (mass >= nx.gateMass) Copilot.fronteraLista(nx.name)
+            else Copilot.frontera(nx.name, (nx.gateMass - mass).toInt() + 1)
+        }
+
+        // 3. Una mision a punto de caer
+        for (m in missions) {
+            if (m.done) continue
+            val falta = m.target - m.progress
+            if (falta in 1..3 || (m.target > 20 && falta < m.target / 4)) {
+                return Copilot.mision(m.title, falta)
+            }
+        }
+
+        // 4. Un rival en pantalla
+        val rival = biggestRival
+        if (rival != null) {
+            val who = Rivals.name(rival.nameIdx)
+            return if (rival.radius > planetRadius) Copilot.rivalMayor(who)
+            else Copilot.rivalMenor(who)
+        }
+
+        // 5. En que nos estamos convirtiendo
+        val t = planetType
+        if (t == PlanetType.ROCOSO || t == PlanetType.METALICO) {
+            val top = maxOf(water, energy, life, crystal * 4)
+            val recurso = when (top) {
+                crystal * 4 -> "cristal"
+                water -> "agua"
+                energy -> "energia"
+                else -> "vida"
+            }
+            val destino = when (top) {
+                crystal * 4 -> "cristalino"
+                water -> "oceanico"
+                energy -> "ardiente"
+                else -> "viviente"
+            }
+            if (top > 10) return Copilot.rumboCerca(recurso, destino)
+        } else {
+            return Copilot.rumbo(t.title.lowercase())
+        }
+
+        // 6. Cristal sin gastar
+        if (crystal >= 40) return Copilot.cristal(crystal)
+
+        // 7. Combo en marcha
+        if (combo >= 15) return Copilot.combo(combo)
+
+        // 8. Y si no hay nada que decir, se dice algo bonito
+        return Copilot.ambiente[rnd.nextInt(Copilot.ambiente.size)]
+    }
+
     // --- Mutador: la regla que cambia toda la partida ---
     var mutator = Mutator.NINGUNO; private set
     var mutatorBanner = 0f; private set
@@ -553,6 +636,10 @@ class Game(
         missions = Mission.roll(rnd, prefs.bestLevel)
         mutator = Mutator.roll(rnd)
         mutatorBanner = if (mutator == Mutator.NINGUNO) 0f else 4f
+        copilotLine = ""
+        copilotTime = 0f
+        copilotTimer = 14f
+        lastSuggestion = ""
         voice.say(
             if (mutator == Mutator.NINGUNO) Lines.inicio[rnd.nextInt(Lines.inicio.size)]
             else "${mutator.title}. ${mutator.desc}",
@@ -830,6 +917,7 @@ class Game(
         manageRivals(dt)
         updateParticles(dt)
         updateFloats(dt)
+        updateCopilot(dt)
         pushTrail(dt)
         updateMissions(dt)
         manageSpawning(dt)
@@ -1561,6 +1649,7 @@ class Game(
             }
         } else {
             announce("Sobreviviste a la supernova")
+            voice.say(Lines.supervivencia, true)
         }
 
         // Y deja atras la cosecha mas rica del juego

@@ -39,8 +39,9 @@ class Narrator(context: Context, private val prefs: Prefs) {
                     ) return@TextToSpeech
                 }
                 try {
-                    engine.setPitch(0.86f)
-                    engine.setSpeechRate(1.06f)
+                    // Grave y pausada: NUCLEO lleva mucho tiempo despierta
+                    engine.setPitch(0.82f)
+                    engine.setSpeechRate(0.92f)
                 } catch (t: Throwable) {
                 }
                 available = true
@@ -58,7 +59,7 @@ class Narrator(context: Context, private val prefs: Prefs) {
         if (!available || !prefs.voiceOn || line.isEmpty()) return
         val now = System.currentTimeMillis()
         // Sin este freno, NUCLEO se vuelve insoportable
-        if (!urgent && now - lastSpoke < 3500L) return
+        if (!urgent && now - lastSpoke < 4200L) return
         lastSpoke = now
         val engine = tts ?: return
         try {
@@ -88,48 +89,108 @@ class Narrator(context: Context, private val prefs: Prefs) {
     }
 }
 
-/** Frases de NUCLEO. Secas, cortas y con cierta mala leche. */
+/**
+ * La voz de NUCLEO. Copiloto del planeta: lleva despierta mas tiempo del que
+ * puede recordar, ha visto nacer y apagarse mundos, y habla despacio. No hace
+ * chistes. Observa, acompaña y, sobre todo, sugiere que hacer a continuacion.
+ */
 object Lines {
 
     val inicio = arrayOf(
-        "Nucleo en linea. A ver cuanto duramos.",
-        "Sistemas listos. El universo no lo esta.",
-        "Despertando. Otra vez."
+        "Otro comienzo. He perdido la cuenta de cuantos llevo.",
+        "Estas hecho del polvo de algo que ya existio. Vamos a ver en que te conviertes.",
+        "El universo no te esperaba. Aun asi, aqui estamos.",
+        "Despierto contigo. Es lo unico que se hacer."
     )
 
     val evolucion = mapOf(
-        Stage.PROTOPLANETA to "Protoplaneta. Ya no eres una piedra.",
-        Stage.PLANETA_VIVO to "Hay vida en la superficie. Cuidala.",
-        Stage.EVOLUCIONADO to "Se han encendido ciudades ahi abajo.",
-        Stage.MUNDO_COSMICO to "Mundo cosmico. Ahora el universo te mira a ti."
+        Stage.PROTOPLANETA to "El agua ha encontrado donde quedarse. Ya no eres solo piedra.",
+        Stage.PLANETA_VIVO to "Algo respira en tu superficie. No sabe que existes.",
+        Stage.EVOLUCIONADO to "Se han encendido luces ahi abajo. Alguien mira el cielo esta noche.",
+        Stage.MUNDO_COSMICO to "Tienes anillos. Dentro de mil años alguien los vera desde muy lejos."
     )
 
     val hambre = arrayOf(
-        "Nos estamos enfriando.",
-        "Necesitamos masa. Ya.",
-        "La temperatura del nucleo cae."
+        "El nucleo se enfria. Todo lo que se enfria termina quieto.",
+        "Necesitamos masa. El vacio no perdona la quietud.",
+        "Estamos encogiendo. Lo noto antes que tu."
     )
 
     val golpe = arrayOf(
-        "Impacto.",
-        "Hemos perdido corteza.",
-        "Eso ha dolido."
+        "Hemos perdido corteza. Se puede recuperar.",
+        "Impacto. Sigo aqui.",
+        "Eso nos ha quitado años."
     )
 
     val muerte = arrayOf(
-        "Integridad estructural perdida.",
-        "Se acabo. Fue un buen intento.",
-        "Nos desarmamos."
+        "Se apaga. Lo que fuimos solo queda en mi registro.",
+        "Nos deshacemos. Lo recordare por los dos.",
+        "Nada de esto permanecera. Nunca permanece."
     )
 
-    val renacer = "Reconstruyendo. No lo malgastes."
-    val supernova = "Supernova. Sal del circulo."
-    val mision = "Objetivo cumplido."
-    val combo = "Buena racha. No la rompas."
-    val frontera = "No tenemos masa para cruzar."
+    val renacer = "Te he vuelto a montar. No desperdicies esta vez."
+    val supernova = "Esa estrella va a morir. Sal del circulo."
+    val supervivencia = "La onda nos paso de largo. Hoy no."
+    val mision = "Hecho. Queda menos de lo que habia."
+    val frontera = "No tenemos masa para cruzar. El vacio tambien pone condiciones."
 
-    fun region(name: String) = "Entrando en $name."
-    fun hito(name: String) = "Senal detectada. $name."
+    fun region(name: String) = "$name. Aqui las reglas son otras."
+    fun hito(name: String) = "$name. Llevaba mucho tiempo en silencio."
+}
+
+/**
+ * El copiloto mira el estado de la partida y dice lo unico util que se puede
+ * decir en ese momento. Es lo que hace que el universo se sienta infinito: no
+ * hay un guion, hay una lectura de lo que esta pasando.
+ */
+object Copilot {
+
+    fun hito(name: String, dist: Int) =
+        "Senal a $dist unidades. $name. Merece el viaje."
+
+    fun frontera(region: String, falta: Int) =
+        "Para entrar en $region nos faltan $falta de masa."
+
+    fun fronteraLista(region: String) =
+        "Ya tenemos masa para $region. La frontera esta abierta."
+
+    fun mision(titulo: String, falta: Int) =
+        "$titulo. Faltan $falta."
+
+    fun rivalMayor(name: String) =
+        "$name nos supera en tamano. Evitalo hasta que crezcamos."
+
+    fun rivalMenor(name: String) =
+        "$name es mas pequeno que nosotros. Podemos devorarlo."
+
+    fun rumbo(tipo: String) =
+        "Vamos camino de un mundo $tipo. Sigue absorbiendo lo mismo."
+
+    fun rumboCerca(recurso: String, tipo: String) =
+        "Un poco mas de $recurso y seremos un mundo $tipo."
+
+    fun cristal(n: Int) =
+        "Llevamos $n de cristal. Eso sobrevive a tu muerte: gastalo arriba."
+
+    fun combo(n: Int) =
+        "$n seguidas. Mientras no te toquen, todo vale mas."
+
+    fun region(name: String) =
+        "Estamos en $name. Lo que aparece aqui no aparece en otro sitio."
+
+    /** Observaciones sin utilidad, solo para que el silencio no pese. */
+    val ambiente = arrayOf(
+        "Todo lo que absorbes fue antes otra cosa.",
+        "He visto encenderse estrellas en este borde. Ninguna sigue ahi.",
+        "El polvo que comes es mas viejo que cualquier recuerdo mio.",
+        "Hay mundos ahi fuera que nunca vamos a alcanzar. Esta bien.",
+        "El vacio no esta vacio. Solo esta lejos de todo.",
+        "Giramos. Es lo unico que no hemos dejado de hacer.",
+        "Algun dia dejaras de crecer. Todavia no.",
+        "Cada cosa que te tragas deja de existir por separado. Ahora es tuya.",
+        "Mido el tiempo en vueltas. Llevamos muchas.",
+        "No recuerdo el primer planeta que acompañe. Recuerdo que se apago."
+    )
 }
 
 /** Los rivales dejan de ser bolas y pasan a tener nombre. */
