@@ -83,11 +83,11 @@ class ScreenshotTest {
         setField(game, "mass", 0.5f)
         game.update(1f / 60f)
         shoot("$tag-06-segunda-oportunidad", w, h) {
-            world(it); hud.drawPlaying(it, game); hud.drawReviveOffer(it, game, true)
+            world(it); hud.drawReviveOffer(it, game, true)
         }
         game.finalizeDeath()
         shoot("$tag-07-planeta-destruido", w, h) {
-            world(it); hud.drawPlaying(it, game); hud.drawDead(it, game, prefs)
+            world(it); hud.drawDead(it, game, prefs)
         }
 
         for (i in 0 until 4) {

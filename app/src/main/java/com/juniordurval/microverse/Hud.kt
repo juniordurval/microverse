@@ -567,12 +567,13 @@ class Hud {
         // Cuenta atras
         val frac = (g.reviveCountdown / 9f).coerceIn(0f, 1f)
         val bw = u * 40f
-        r.set(w / 2f - bw / 2f, h * 0.805f, w / 2f - bw / 2f + bw * frac, h * 0.805f + u * 1.4f)
+        val barY = if (landscape) h * 0.84f else h * 0.805f
+        r.set(w / 2f - bw / 2f, barY, w / 2f - bw / 2f + bw * frac, barY + u * 1.4f)
         fill.color = Palette.DANGER
         canvas.drawRoundRect(r, u * 0.7f, u * 0.7f, fill)
         textThin.color = Palette.TEXT_DIM
         textThin.textSize = u * 3f
-        canvas.drawText("${g.reviveCountdown.toInt() + 1} s", w / 2f, h * 0.845f, textThin)
+        canvas.drawText("${g.reviveCountdown.toInt() + 1} s", w / 2f, barY + u * 5f, textThin)
     }
 
     private fun drawBanner(canvas: Canvas, title: String, sub: String, y: Float, c1: Int, c2: Int) {
@@ -953,12 +954,13 @@ class Hud {
             text.textAlign = Paint.Align.CENTER
             text.color = Palette.ENERGY
             text.textSize = u * 4.2f
-            canvas.drawText("RECOMPENSA DIARIA", w / 2f, dailyRect.centerY() - u * 0.6f, text)
+            text.textSize = fitText(text, "RECOMPENSA DIARIA", dailyRect.width() - u * 8f, u * 4.2f)
+            canvas.drawText("RECOMPENSA DIARIA", dailyRect.centerX(), dailyRect.centerY() - u * 0.6f, text)
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.TEXT_DIM
             textThin.textSize = u * 2.9f
             val next = 8 + (prefs.dailyStreak + 1).coerceAtMost(7) * 6
-            canvas.drawText("toca para recoger $next cristal", w / 2f, dailyRect.centerY() + u * 3.4f, textThin)
+            canvas.drawText("toca para recoger $next cristal", dailyRect.centerX(), dailyRect.centerY() + u * 3.4f, textThin)
         } else if (prefs.dailyStreak > 0) {
             textThin.textAlign = Paint.Align.CENTER
             textThin.color = Palette.TEXT_DIM
@@ -1716,8 +1718,9 @@ class Hud {
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
         text.textAlign = Paint.Align.CENTER
         text.color = Palette.TEXT
-        text.textSize = rect.height() * 0.38f
-        canvas.drawText(label, rect.centerX(), rect.centerY() + rect.height() * 0.14f, text)
+        // El texto nunca se sale del boton
+        text.textSize = fitText(text, label, rect.width() - u * 6f, rect.height() * 0.38f)
+        canvas.drawText(label, rect.centerX(), rect.centerY() + text.textSize * 0.36f, text)
     }
 
     private fun drawVibrateToggle(canvas: Canvas, prefs: Prefs) {
