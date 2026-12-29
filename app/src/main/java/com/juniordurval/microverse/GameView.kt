@@ -27,6 +27,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private var controlPointer = -1
     private var drawError = ""
+    @Volatile private var updateError = ""
+    @Volatile private var laidOut = false
     private val errorPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     /** Lo inyecta MainActivity: los anuncios necesitan la Activity. */
     var ads: Ads? = null
@@ -55,11 +57,19 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        game.resize(width.toFloat(), height.toFloat())
-        hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
-        renderer.buildStars(width, height)
-        game.prepareMenu()
-        if (!prefs.tutorialSeen && game.phase == Phase.MENU) game.startTutorial()
+        if (width <= 0 || height <= 0) return
+        try {
+            game.resize(width.toFloat(), height.toFloat())
+            hud.layout(width.toFloat(), height.toFloat(), topInset, bottomInset)
+            renderer.buildStars(width, height)
+            game.prepareMenu()
+            if (!prefs.tutorialSeen && game.phase == Phase.MENU) game.startTutorial()
+            laidOut = true
+        } catch (t: Throwable) {
+            updateError = "layout " + t.javaClass.simpleName + ": " + (t.message ?: "")
+            android.util.Log.e("MICROVERSE", "fallo al medir la pantalla", t)
+            laidOut = true
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -118,20 +128,38 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             lastNanos = now
             if (dt > 0.1f) dt = 0.1f
 
-            val wasPlaying = game.phase == Phase.PLAYING
-            game.update(dt)
-            if (wasPlaying && game.phase == Phase.DEAD) deadAt = System.currentTimeMillis()
-            renderer.tick(dt)
-            hud.tick(dt)
+            if (!laidOut) {
+                try { Thread.sleep(8) } catch (e: InterruptedException) { }
+                continue
+            }
 
-            // Calma en cosecha y fuera de partida; tension cuando aprieta
-            val calm = game.phase != Phase.PLAYING || game.pulse == Game.Pulse.COSECHA
-            music.setMood(game.regionIndex, calm)
+            try {
+                val wasPlaying = game.phase == Phase.PLAYING
+                game.update(dt)
+                if (wasPlaying && game.phase == Phase.DEAD) deadAt = System.currentTimeMillis()
+                renderer.tick(dt)
+                hud.tick(dt)
 
-            val ph = game.phase
-            if (ph != lastPhase) {
-                lastPhase = ph
-                post { onPhase?.invoke(ph) }
+                val ph = game.phase
+                if (ph != lastPhase) {
+                    lastPhase = ph
+                    post { onPhase?.invoke(ph) }
+                }
+            } catch (t: Throwable) {
+                // Antes esto mataba el hilo y dejaba la pantalla negra sin decir
+                // nada. Ahora se anota, se registra y se sigue dibujando.
+                if (updateError.isEmpty()) {
+                    updateError = t.javaClass.simpleName + ": " + (t.message ?: "")
+                    android.util.Log.e("MICROVERSE", "fallo al actualizar", t)
+                }
+            }
+
+            // La musica es lo prescindible: que un fallo de audio no toque nada mas
+            try {
+                val calm = game.phase != Phase.PLAYING || game.pulse == Game.Pulse.COSECHA
+                music.setMood(game.regionIndex, calm)
+            } catch (t: Throwable) {
+                android.util.Log.e("MICROVERSE", "fallo de musica", t)
             }
 
             drawFrame()
@@ -144,6 +172,25 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
     }
 
+    /** Un fallo visible vale mil pantallas negras. */
+    private fun drawErrorScreen(c: Canvas, titulo: String, detalle: String) {
+        c.drawColor(Color.rgb(12, 10, 24))
+        errorPaint.textSize = c.width / 46f
+        errorPaint.color = Color.rgb(242, 120, 110)
+        c.drawText(titulo, 24f, c.height * 0.42f, errorPaint)
+        errorPaint.color = Color.rgb(220, 220, 235)
+        val limite = (c.width - 48f)
+        var resto = detalle
+        var linea = 0
+        while (resto.isNotEmpty() && linea < 4) {
+            var corte = resto.length
+            while (corte > 1 && errorPaint.measureText(resto.substring(0, corte)) > limite) corte--
+            c.drawText(resto.substring(0, corte), 24f, c.height * 0.50f + linea * (c.width / 38f), errorPaint)
+            resto = resto.substring(corte)
+            linea++
+        }
+    }
+
     private fun drawFrame() {
         val h = holder
         if (!h.surface.isValid) return
@@ -152,6 +199,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             canvas = h.lockCanvas()
             if (canvas == null) return
             canvas.drawColor(Color.BLACK)
+            if (updateError.isNotEmpty()) {
+                drawErrorScreen(canvas, "Fallo al actualizar:", updateError)
+                return
+            }
             renderer.drawBackground(canvas, game)
 
             val shakeAmount = game.shakeOffset()
@@ -199,14 +250,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             drawError = t.javaClass.simpleName + ": " + (t.message ?: "")
             android.util.Log.e("MICROVERSE", "fallo al dibujar", t)
             try {
-                canvas?.let { c ->
-                    c.drawColor(android.graphics.Color.rgb(12, 10, 24))
-                    errorPaint.textSize = c.width / 46f
-                    errorPaint.color = android.graphics.Color.rgb(242, 120, 110)
-                    c.drawText("Fallo de dibujo:", 24f, c.height * 0.44f, errorPaint)
-                    errorPaint.color = android.graphics.Color.rgb(220, 220, 235)
-                    c.drawText(drawError, 24f, c.height * 0.52f, errorPaint)
-                }
+                canvas?.let { drawErrorScreen(it, "Fallo de dibujo:", drawError) }
             } catch (ignored: Throwable) {
             }
         } finally {
