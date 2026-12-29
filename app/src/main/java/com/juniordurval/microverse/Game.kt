@@ -534,6 +534,13 @@ class Game(
     }
 
     // --- Control ---
+    val controlActive: Boolean get() = touching
+    val controlAnchorX: Float get() = anchorX
+    val controlAnchorY: Float get() = anchorY
+    val controlX: Float get() = dragX
+    val controlY: Float get() = dragY
+    val controlRadius: Float get() = min(width, height) * 0.13f
+
     private var touching = false
     private var anchorX = 0f
     private var anchorY = 0f
@@ -940,18 +947,33 @@ class Game(
     private fun movePlanet(dt: Float) {
         val speedCap = maxSpeed * (if (boostTime > 0f) 1.95f else 1f)
         if (touching) {
-            val dx = dragX - anchorX
-            val dy = dragY - anchorY
-            val d = hypot(dx, dy)
-            val deadZone = 12f
+            val maxDrag = min(width, height) * 0.13f
+            var dx = dragX - anchorX
+            var dy = dragY - anchorY
+            var d = hypot(dx, dy)
+
+            // Ancla flotante: si el dedo se aleja mas de la cuenta, el ancla lo
+            // sigue. Asi cambiar de direccion es inmediato y no hay que
+            // desandar todo el arrastre para volver.
+            if (d > maxDrag) {
+                val sobra = d - maxDrag
+                anchorX += dx / d * sobra
+                anchorY += dy / d * sobra
+                dx = dragX - anchorX
+                dy = dragY - anchorY
+                d = hypot(dx, dy)
+            }
+
+            val deadZone = min(width, height) * 0.012f
             if (d > deadZone) {
-                val maxDrag = min(width, height) * 0.22f
-                val power = ((d - deadZone) / maxDrag).coerceIn(0f, 1f)
+                val bruto = ((d - deadZone) / (maxDrag - deadZone)).coerceIn(0f, 1f)
+                // Curva suave: un empujon corto ya mueve de verdad
+                val power = bruto * (2f - bruto)
                 val nx = dx / d
                 val ny = dy / d
                 val targetVx = nx * speedCap * power
                 val targetVy = ny * speedCap * power
-                val k = 1f - exp(-6f * dt)
+                val k = 1f - exp(-11f * dt)
                 pvx += (targetVx - pvx) * k
                 pvy += (targetVy - pvy) * k
             }

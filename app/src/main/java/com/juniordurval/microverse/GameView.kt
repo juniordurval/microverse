@@ -224,7 +224,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             renderer.drawFloats(canvas, game, ox, oy)
 
             when (game.phase) {
-                Phase.PLAYING -> hud.drawPlaying(canvas, game)
+                Phase.PLAYING -> {
+                    renderer.drawControl(canvas, game)
+                    hud.drawPlaying(canvas, game)
+                }
                 Phase.MENU -> hud.drawMenu(canvas, game, prefs)
                 Phase.SHOP -> hud.drawShop(canvas, prefs)
                 Phase.RECORDS -> hud.drawRecords(canvas, prefs)

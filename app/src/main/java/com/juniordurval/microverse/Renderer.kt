@@ -131,15 +131,83 @@ class Renderer {
         }
     }
 
+    /**
+     * Una galaxia del universo: posicion propia en el mapa, profundidad propia.
+     * El mapa es fijo, asi que una galaxia vista hoy sigue manana en su sitio.
+     */
+    private class Galaxy(
+        val x: Float,
+        val y: Float,
+        val r: Float,
+        val tilt: Float,
+        val tint: Int,
+        val depth: Float
+    )
+
+    private val galaxies: List<Galaxy> by lazy {
+        val rnd = Random(880425)
+        val tintes = intArrayOf(
+            Color.rgb(226, 226, 255), Color.rgb(255, 214, 170),
+            Color.rgb(190, 214, 255), Color.rgb(255, 186, 196),
+            Color.rgb(206, 255, 232)
+        )
+        List(26) {
+            val ang = rnd.nextFloat() * 6.2832f
+            val dist = 2200f + rnd.nextFloat() * 58000f
+            Galaxy(
+                x = cos(ang) * dist,
+                y = sin(ang) * dist,
+                r = 1500f + rnd.nextFloat() * 4200f,
+                tilt = rnd.nextFloat() * 180f,
+                tint = tintes[rnd.nextInt(tintes.size)],
+                // Cuanto menor la profundidad, mas lejos se siente
+                depth = 0.16f + rnd.nextFloat() * 0.26f
+            )
+        }
+    }
+
+    /**
+     * Las galaxias se desplazan con la camara segun su profundidad y crecen
+     * al acercarse, en vez de estar clavadas al fondo como un adorno.
+     */
+    private fun drawGalaxies(canvas: Canvas, g: Game) {
+        val w = canvas.width.toFloat()
+        val h = canvas.height.toFloat()
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val s = g.scale
+        for (gal in galaxies) {
+            val dx = gal.x - g.camX
+            val dy = gal.y - g.camY
+            val sx = cx + dx * s * gal.depth
+            val sy = cy + dy * s * gal.depth
+            val dist = hypot(dx, dy)
+            // De lejos se ve pequena; encima, mas del doble
+            val cerca = 1f + 1.7f / (1f + dist / 9000f)
+            val r = gal.r * s * gal.depth * cerca
+            if (r < 8f) continue
+            if (sx + r < 0f || sx - r > w || sy + r < 0f || sy - r > h) continue
+            // Aparece desde la oscuridad conforme se acerca
+            val alpha = (0.30f + 0.70f / (1f + dist / 16000f)).coerceIn(0f, 1f)
+            drawGalaxy(canvas, paint, sx, sy, r, gal.tilt, gal.tint, alpha)
+        }
+    }
+
     /** Una galaxia lejana: nucleo encendido y dos brazos en espiral. */
-    private fun drawGalaxy(c: Canvas, p: Paint, x: Float, y: Float, r: Float, tilt: Float, tint: Int) {
+    private fun drawGalaxy(
+        c: Canvas, p: Paint, x: Float, y: Float, r: Float, tilt: Float, tint: Int,
+        alpha: Float = 1f
+    ) {
         c.save()
         c.rotate(tilt, x, y)
         p.shader = null
         p.style = Paint.Style.FILL
 
         // Halo del disco
-        p.color = Color.argb(34, Color.red(tint), Color.green(tint), Color.blue(tint))
+        p.color = Color.argb(
+            (34 * alpha).toInt().coerceIn(0, 255),
+            Color.red(tint), Color.green(tint), Color.blue(tint)
+        )
         c.drawOval(x - r, y - r * 0.34f, x + r, y + r * 0.34f, p)
 
         // Brazos
@@ -152,21 +220,21 @@ class Renderer {
                 val py = y + sin(ang) * rad * 0.34f
                 val fade = 1f - rad / r
                 p.color = Color.argb(
-                    (120 * fade).toInt().coerceIn(0, 255),
+                    (120 * fade * alpha).toInt().coerceIn(0, 255),
                     Color.red(tint), Color.green(tint), Color.blue(tint)
                 )
                 c.drawCircle(px, py, max(0.6f, r * 0.028f * (0.5f + fade)), p)
                 ang += 0.16f
-                rad += r * 0.012f
+                rad += r * 0.009f
                 i++
-                if (i > 400) break
+                if (i > 700) break
             }
         }
 
         // Nucleo
-        p.color = Color.argb(210, 255, 248, 232)
+        p.color = Color.argb((210 * alpha).toInt().coerceIn(0, 255), 255, 248, 232)
         c.drawCircle(x, y, r * 0.11f, p)
-        p.color = Color.argb(90, 255, 236, 200)
+        p.color = Color.argb((90 * alpha).toInt().coerceIn(0, 255), 255, 236, 200)
         c.drawCircle(x, y, r * 0.24f, p)
         c.restore()
     }
@@ -217,17 +285,8 @@ class Renderer {
         }
         p.shader = null
 
-        // Dos o tres galaxias lejanas
-        repeat(2 + rnd.nextInt(2)) {
-            drawGalaxy(
-                c, p,
-                rnd.nextFloat() * bw,
-                rnd.nextFloat() * bh,
-                bw * (0.09f + rnd.nextFloat() * 0.1f),
-                rnd.nextFloat() * 180f,
-                if (rnd.nextBoolean()) region.neb3 else Color.rgb(226, 226, 255)
-            )
-        }
+        // Las galaxias ya no se cuecen aqui: viven en el universo y se dibujan
+        // cada fotograma, para que se puedan dejar atras o alcanzar.
 
         bg = bmp
         bgRegion = region.name
@@ -257,6 +316,8 @@ class Renderer {
             canvas.drawBitmap(it, null, oval, null)
         }
 
+        drawGalaxies(canvas, g)
+
         // Estrellas con desplazamiento de paralaje respecto a la camara.
         paint.shader = null
         paint.style = Paint.Style.FILL
@@ -285,6 +346,39 @@ class Renderer {
                 canvas.drawLine(sx, sy - sp, sx, sy + sp, strokePaint)
             }
         }
+    }
+
+    /** El mando, visible mientras se toca: anillo del ancla y punto del dedo. */
+    fun drawControl(canvas: Canvas, g: Game) {
+        if (!g.controlActive) return
+        val ax = g.controlAnchorX
+        val ay = g.controlAnchorY
+        val rr = g.controlRadius
+
+        strokePaint.shader = null
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = max(1.5f, rr * 0.035f)
+        strokePaint.color = Color.argb(46, 210, 220, 255)
+        canvas.drawCircle(ax, ay, rr, strokePaint)
+
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(26, 180, 200, 255)
+        canvas.drawCircle(ax, ay, rr * 0.2f, paint)
+
+        var dx = g.controlX - ax
+        var dy = g.controlY - ay
+        val d = hypot(dx, dy)
+        if (d > rr) { dx = dx / d * rr; dy = dy / d * rr }
+
+        strokePaint.strokeWidth = max(1f, rr * 0.028f)
+        strokePaint.color = Color.argb(60, 190, 205, 255)
+        canvas.drawLine(ax, ay, ax + dx, ay + dy, strokePaint)
+
+        paint.color = Color.argb(118, 226, 232, 255)
+        canvas.drawCircle(ax + dx, ay + dy, rr * 0.3f, paint)
+        paint.color = Color.argb(46, 226, 232, 255)
+        canvas.drawCircle(ax + dx, ay + dy, rr * 0.46f, paint)
     }
 
     private fun wrap(v: Float, m: Float): Float {
